@@ -11,3 +11,5 @@ __pycache__/
 *.pyo
 fogmode_railways_clean.json
 .github/modernize/
+context.md
+AGENTS.md
