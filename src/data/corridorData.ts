@@ -1,3 +1,4 @@
+import stationsRaw from './stations.json';
 import type {
   AlertLogItem,
   AlternativePair,
@@ -5,6 +6,7 @@ import type {
   PaceMinutes,
   RiskEvaluation,
   RiskLevel,
+  StationOption,
   TrackedConnection,
   TrainPair,
 } from '../types/rail';
@@ -161,21 +163,109 @@ export const CORRIDOR_TELEMETRY: CorridorStationTelemetry[] = [
   { code: 'SYNC', label: 'Telemetry Sync', visibilityText: '1 min ago', level: 'safe' },
 ];
 
-export const POPULAR_STATIONS = [
-  'NDLS · New Delhi',
-  'CNB · Kanpur Central',
-  'PRYJ · Prayagraj Jn',
-  'BSB · Varanasi',
-  'DDU · Pt. DD Upadhyaya',
-  'ALJN · Aligarh Jn',
+export const ALL_STATIONS: StationOption[] = (stationsRaw as [string, string][]).map(
+  ([code, name]) => ({
+    code,
+    name,
+    label: `${code} · ${name}`,
+  })
+);
+
+const STATION_BY_CODE = new Map<string, StationOption>(
+  ALL_STATIONS.map((station) => [station.code, station])
+);
+
+const POPULAR_STATION_CODES = [
+  'NDLS',
+  'CNB',
+  'PRYJ',
+  'BSB',
+  'DDU',
+  'ALJN',
+  'LKO',
+  'HWH',
+  'CSTM',
+  'MAS',
+  'SBC',
+  'BCT',
 ];
+
+export const POPULAR_STATIONS = POPULAR_STATION_CODES.map(
+  (code) => STATION_BY_CODE.get(code)?.label
+).filter((label): label is string => Boolean(label));
+
+const POPULAR_STATION_OPTIONS: StationOption[] = POPULAR_STATION_CODES.map((code) =>
+  STATION_BY_CODE.get(code)
+).filter((s): s is StationOption => Boolean(s));
+
+export function searchStations(query: string, limit = 25): StationOption[] {
+  const cleaned = query.split('·')[0]?.trim() ?? '';
+  const raw = query.trim();
+  const q = (cleaned && raw.includes('·') ? cleaned : raw).toUpperCase();
+  if (!q) {
+    return POPULAR_STATION_OPTIONS.slice(0, limit);
+  }
+
+  const scored: { station: StationOption; rank: number }[] = [];
+  for (let i = 0; i < ALL_STATIONS.length; i += 1) {
+    const station = ALL_STATIONS[i];
+    const codeUp = station.code;
+    const nameUp = station.name.toUpperCase();
+
+    let rank = -1;
+    if (codeUp === q) {
+      rank = 0;
+    } else if (codeUp.startsWith(q)) {
+      rank = 1;
+    } else if (nameUp.startsWith(q)) {
+      rank = 2;
+    } else if (nameUp.includes(` ${q}`)) {
+      rank = 3;
+    } else if (codeUp.includes(q)) {
+      rank = 4;
+    } else if (nameUp.includes(q)) {
+      rank = 5;
+    }
+
+    if (rank !== -1) {
+      scored.push({ station, rank });
+    }
+  }
+
+  scored.sort((a, b) => {
+    if (a.rank !== b.rank) return a.rank - b.rank;
+    if (a.station.name.length !== b.station.name.length) {
+      return a.station.name.length - b.station.name.length;
+    }
+    return a.station.code.localeCompare(b.station.code);
+  });
+
+  return scored.slice(0, limit).map((item) => item.station);
+}
 
 export function extractStationCode(value: string, fallback: string): string {
   const trimmed = value.trim();
   if (!trimmed) return fallback;
-  const codeMatch = trimmed.split('·')[0]?.trim();
-  if (codeMatch && codeMatch.length <= 5) return codeMatch.toUpperCase();
-  return trimmed.slice(0, 4).toUpperCase();
+
+  // Format: "CODE · Station Name"
+  if (trimmed.includes('·')) {
+    const codePart = trimmed.split('·')[0]?.trim().toUpperCase();
+    if (codePart && STATION_BY_CODE.has(codePart)) return codePart;
+    if (codePart && codePart.length <= 5) return codePart;
+  }
+
+  const upper = trimmed.toUpperCase();
+  if (STATION_BY_CODE.has(upper)) return upper;
+
+  // Allow typing a city/station name without picking from dropdown
+  const exactName = ALL_STATIONS.find((s) => s.name.toUpperCase() === upper);
+  if (exactName) return exactName.code;
+
+  const prefixMatch = ALL_STATIONS.find((s) => s.name.toUpperCase().startsWith(upper));
+  if (prefixMatch && upper.length >= 3) return prefixMatch.code;
+
+  if (upper.length <= 5 && /^[A-Z0-9-]+$/.test(upper)) return upper;
+  return fallback;
 }
 
 export function getVisibilityCategory(meters: number): string {

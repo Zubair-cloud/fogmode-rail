@@ -74,3 +74,9 @@ export interface CorridorStationTelemetry {
   visibilityText: string;
   level: RiskLevel;
 }
+
+export interface StationOption {
+  code: string;
+  name: string;
+  label: string;
+}

@@ -8,8 +8,8 @@ import {
 import {
   CORRIDOR_TELEMETRY,
   PACE_OPTIONS,
-  POPULAR_STATIONS,
   evaluatePairRisk,
+  extractStationCode,
   formatMinutesSigned,
 } from '../data/corridorData';
 import type {
@@ -19,6 +19,7 @@ import type {
   TrackedConnection,
   TrainPair,
 } from '../types/rail';
+import { StationInput } from './StationInput';
 import { StatusBadge, getRiskBarColor, getRiskTextColor } from './StatusBadge';
 
 interface HomeViewProps {
@@ -67,6 +68,7 @@ export function HomeView({
   const evaluation = evaluatePairRisk(selectedPair, pace);
 
   const normalizedJunction = junctionStation.trim().toLowerCase();
+  const junctionCodeFilter = extractStationCode(junctionStation, '').toLowerCase();
   const isDefaultAutoJunction =
     !normalizedJunction || normalizedJunction.includes('(auto)');
 
@@ -74,6 +76,7 @@ export function HomeView({
     ? pairs
     : pairs.filter(
         (pair) =>
+          pair.junctionCode.toLowerCase() === junctionCodeFilter ||
           pair.junctionCode.toLowerCase().includes(normalizedJunction) ||
           pair.junctionName.toLowerCase().includes(normalizedJunction) ||
           pair.title.toLowerCase().includes(normalizedJunction)
@@ -192,51 +195,35 @@ export function HomeView({
             </button>
           </div>
 
-          <datalist id="fogmode-stations">
-            {POPULAR_STATIONS.map((station) => (
-              <option key={station} value={station} />
-            ))}
-          </datalist>
-
           <div className="grid grid-cols-2 gap-3">
-            <label className="flex flex-col gap-1">
+            <div className="flex flex-col gap-1">
               <span className="text-xs font-semibold text-on-surface-muted tracking-[0.03em]">
                 Start Station
               </span>
-              <div className="relative flex items-center">
-                <span aria-hidden="true" className="absolute left-3 text-primary pointer-events-none">
-                  <MapPin weight="fill" className="w-3.5 h-3.5" />
-                </span>
-                <input
-                  type="text"
-                  list="fogmode-stations"
-                  value={startStation}
-                  onChange={(e) => onChangeStartStation(e.target.value)}
-                  className="w-full pl-8 pr-2 py-2 rounded-DEFAULT bg-surface-container-low border border-outline-bright text-on-surface text-xs font-normal focus:bg-surface-container focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-colors"
-                />
-              </div>
-            </label>
+              <StationInput
+                ariaLabel="Start Station"
+                value={startStation}
+                onChange={onChangeStartStation}
+                placeholder="City or code"
+                icon={<MapPin weight="fill" className="w-3.5 h-3.5 text-primary" />}
+              />
+            </div>
 
-            <label className="flex flex-col gap-1">
+            <div className="flex flex-col gap-1">
               <span className="text-xs font-semibold text-on-surface-muted tracking-[0.03em]">
                 End Station
               </span>
-              <div className="relative flex items-center">
-                <span aria-hidden="true" className="absolute left-3 text-safe pointer-events-none">
-                  <FlagCheckered weight="fill" className="w-3.5 h-3.5" />
-                </span>
-                <input
-                  type="text"
-                  list="fogmode-stations"
-                  value={endStation}
-                  onChange={(e) => onChangeEndStation(e.target.value)}
-                  className="w-full pl-8 pr-2 py-2 rounded-DEFAULT bg-surface-container-low border border-outline-bright text-on-surface text-xs font-normal focus:bg-surface-container focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-colors"
-                />
-              </div>
-            </label>
+              <StationInput
+                ariaLabel="End Station"
+                value={endStation}
+                onChange={onChangeEndStation}
+                placeholder="City or code"
+                icon={<FlagCheckered weight="fill" className="w-3.5 h-3.5 text-safe" />}
+              />
+            </div>
           </div>
 
-          <label className="flex flex-col gap-1">
+          <div className="flex flex-col gap-1">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-on-surface-muted tracking-[0.03em]">
                 Junction (Optional)
@@ -251,14 +238,13 @@ export function HomeView({
                 </button>
               )}
             </div>
-            <input
-              type="text"
+            <StationInput
+              ariaLabel="Junction (Optional)"
               value={junctionStation}
-              onChange={(e) => onChangeJunctionStation(e.target.value)}
-              placeholder="e.g. CNB or PRYJ"
-              className="w-full px-3 py-2 rounded-DEFAULT bg-surface-container-low border border-outline-bright text-on-surface text-xs font-normal focus:bg-surface-container focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-colors"
+              onChange={onChangeJunctionStation}
+              placeholder="e.g. CNB, Prayagraj, PRYJ"
             />
-          </label>
+          </div>
 
           {/* Transfer Pace Selector */}
           <div className="flex flex-col gap-1">
