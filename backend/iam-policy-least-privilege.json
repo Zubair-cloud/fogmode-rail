@@ -1,0 +1,46 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "FogModeSchedulesQueryOnly",
+      "Effect": "Allow",
+      "Action": [
+        "dynamodb:Query"
+      ],
+      "Resource": "arn:aws:dynamodb:ap-south-1:<PROJECT_ID>:table/FogModeSchedules"
+    },
+    {
+      "Sid": "FogModeAlertsPutOnly",
+      "Effect": "Allow",
+      "Action": [
+        "dynamodb:PutItem"
+      ],
+      "Resource": "arn:aws:dynamodb:ap-south-1:<PROJECT_ID>:table/FogModeAlerts"
+    },
+    {
+      "Sid": "FogModeAlertsTopicPublishOnly",
+      "Effect": "Allow",
+      "Action": [
+        "sns:Publish"
+      ],
+      "Resource": "arn:aws:sns:ap-south-1:<PROJECT_ID>:FogModeAlertsTopic"
+    },
+    {
+      "Sid": "FogModeLambdaLogGroupCreate",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogGroup"
+      ],
+      "Resource": "arn:aws:logs:ap-south-1:<PROJECT_ID>:log-group:/aws/lambda/FogModeRiskEngine"
+    },
+    {
+      "Sid": "FogModeLambdaLogStreamWrite",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogStream",
+        "logs:PutLogEvents"
+      ],
+      "Resource": "arn:aws:logs:ap-south-1:<PROJECT_ID>:log-group:/aws/lambda/FogModeRiskEngine:*"
+    }
+  ]
+}
