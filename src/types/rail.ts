@@ -19,6 +19,10 @@ export interface TrainPair {
   visibilityLabel: string;
   baseScore: number;
   isSamePlatform?: boolean;
+  runningDaysLabel?: string;
+  leg1RunningDays?: string;
+  leg2RunningDays?: string;
+  visibilitySource?: string;
 }
 
 export interface AlternativePair {
@@ -31,6 +35,7 @@ export interface AlternativePair {
   visibilityMeters: number;
   baseScore: number;
   recommended: boolean;
+  runningDaysLabel?: string;
 }
 
 export interface TrackedConnection {
@@ -86,4 +91,5 @@ export interface DirectTrainOption {
   title: string;
   schedule: string;
   durationMin: number;
+  runningDays?: string;
 }

@@ -17,6 +17,8 @@ export interface RoutesApiResponse {
   corridor: string;
   start: string;
   end: string;
+  travelDate?: string;
+  weekday?: string;
   junctionFilter: string;
   junctionsChecked?: string[];
   directTrains?: DirectTrainOption[];
@@ -91,12 +93,16 @@ export async function fetchCorridorRoutes(params: {
   end: string;
   junction?: string;
   pace: PaceMinutes;
+  date?: string;
 }): Promise<RoutesApiResponse> {
   const qs = new URLSearchParams({
     start: params.start,
     end: params.end,
     pace: String(params.pace),
   });
+  if (params.date) {
+    qs.set('date', params.date);
+  }
   if (params.junction && !params.junction.toLowerCase().includes('(auto)')) {
     qs.set('junction', params.junction);
   }

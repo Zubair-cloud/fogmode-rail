@@ -2,6 +2,7 @@ import {
   ArrowsDownUp,
   Bell,
   BellSimple,
+  CalendarBlank,
   FlagCheckered,
   MagnifyingGlass,
   MapPin,
@@ -10,9 +11,12 @@ import {
 } from '@phosphor-icons/react';
 import {
   PACE_OPTIONS,
+  addDaysIso,
   evaluatePairRisk,
   extractStationCode,
+  formatDateShort,
   formatMinutesSigned,
+  getTodayIstIso,
 } from '../data/corridorData';
 import type {
   AppRoute,
@@ -33,9 +37,11 @@ interface HomeViewProps {
   startStation: string;
   endStation: string;
   junctionStation: string;
+  travelDate: string;
   onChangeStartStation: (value: string) => void;
   onChangeEndStation: (value: string) => void;
   onChangeJunctionStation: (value: string) => void;
+  onChangeTravelDate: (value: string) => void;
   onSwapStations: () => void;
   onSearch: () => void;
   pace: PaceMinutes;
@@ -58,9 +64,11 @@ export function HomeView({
   startStation,
   endStation,
   junctionStation,
+  travelDate,
   onChangeStartStation,
   onChangeEndStation,
   onChangeJunctionStation,
+  onChangeTravelDate,
   onSwapStations,
   onSearch,
   pace,
@@ -100,6 +108,10 @@ export function HomeView({
   const corridorText = activeCorridor
     ? `${activeCorridor.start} → ${activeCorridor.end}`
     : 'selected corridor';
+  const todayIst = getTodayIstIso();
+  const maxDateIst = addDaysIso(todayIst, 120);
+  const travelDateLabel = formatDateShort(travelDate);
+  const isWithinForecastWindow = travelDate <= addDaysIso(todayIst, 15);
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-12 gap-4 md:gap-6 items-start">
@@ -269,27 +281,58 @@ export function HomeView({
             </div>
           </div>
 
-          <div className="flex flex-col gap-1">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-on-surface-muted tracking-[0.03em]">
-                Junction (Optional)
-              </span>
-              {!isDefaultAutoJunction && (
-                <button
-                  type="button"
-                  onClick={() => onChangeJunctionStation('')}
-                  className="text-xs font-semibold text-primary hover:underline cursor-pointer"
-                >
-                  Clear (Auto)
-                </button>
-              )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-on-surface-muted tracking-[0.03em]">
+                  Junction (Optional)
+                </span>
+                {!isDefaultAutoJunction && (
+                  <button
+                    type="button"
+                    onClick={() => onChangeJunctionStation('')}
+                    className="text-xs font-semibold text-primary hover:underline cursor-pointer"
+                  >
+                    Clear (Auto)
+                  </button>
+                )}
+              </div>
+              <StationInput
+                ariaLabel="Junction (Optional)"
+                value={junctionStation}
+                onChange={onChangeJunctionStation}
+                placeholder="Auto (best hub)"
+              />
             </div>
-            <StationInput
-              ariaLabel="Junction (Optional)"
-              value={junctionStation}
-              onChange={onChangeJunctionStation}
-              placeholder="Auto (best corridor junction)"
-            />
+
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-semibold text-on-surface-muted tracking-[0.03em]">
+                Travel Date
+              </span>
+              <div className="relative flex items-center">
+                <CalendarBlank
+                  weight="fill"
+                  className="w-3.5 h-3.5 text-primary absolute left-3 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  type="date"
+                  aria-label="Travel Date"
+                  value={travelDate}
+                  min={todayIst}
+                  max={maxDateIst}
+                  onChange={(e) => {
+                    if (e.target.value) onChangeTravelDate(e.target.value);
+                  }}
+                  className="w-full pl-8 pr-2 py-2 rounded-DEFAULT bg-surface-container-low border border-outline-bright text-on-surface text-xs font-normal focus:bg-surface-container focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-colors"
+                />
+              </div>
+              <span className="text-[11px] text-on-surface-muted">
+                {isWithinForecastWindow
+                  ? `${travelDateLabel} · Live fog forecast`
+                  : `${travelDateLabel} · Weekday schedule only`}
+              </span>
+            </label>
           </div>
 
           {/* Transfer Pace Selector */}
@@ -347,7 +390,7 @@ export function HomeView({
                 Connecting Pairs
               </h2>
               <p className="hidden md:block text-xs text-on-surface-muted mt-0.5">
-                {corridorText} · Select a Leg 1 → Leg 2 pair to inspect junction transfer risk
+                {corridorText} · {travelDateLabel} · Filtered by train running days
               </p>
             </div>
             <span className="font-mono text-xs text-on-surface-muted tabular-nums whitespace-nowrap shrink-0">
@@ -397,7 +440,14 @@ export function HomeView({
                     key={dt.trainNumber}
                     className="flex items-center justify-between gap-2 text-xs text-on-surface"
                   >
-                    <span className="truncate font-medium">{dt.title}</span>
+                    <span className="truncate font-medium">
+                      {dt.title}
+                      {dt.runningDays && (
+                        <span className="ml-1.5 text-[11px] font-normal text-on-surface-muted">
+                          ({dt.runningDays})
+                        </span>
+                      )}
+                    </span>
                     <span className="font-mono text-on-surface-muted tabular-nums shrink-0">
                       {dt.schedule}
                     </span>
@@ -462,7 +512,10 @@ export function HomeView({
                         {pair.schedule}
                       </span>
                       <div className="flex items-center justify-between gap-2 pt-1.5 md:pt-0 border-t md:border-t-0 border-outline">
-                        <span className="text-xs text-on-surface-muted">{pair.platforms}</span>
+                        <span className="text-xs text-on-surface-muted">
+                          {pair.platforms}
+                          {pair.runningDaysLabel ? ` · ${pair.runningDaysLabel}` : ''}
+                        </span>
                         <span
                           className={`md:hidden text-xs font-semibold tracking-[0.04em] ${getRiskTextColor(pairEval.level)}`}
                         >

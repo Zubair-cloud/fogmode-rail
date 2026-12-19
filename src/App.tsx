@@ -12,9 +12,11 @@ import {
   INITIAL_TRAIN_PAIRS,
   evaluateSimulation,
   extractStationCode,
+  formatDateShort,
   formatMinutesSigned,
   getCurrentTime24h,
   getRiskLevelFromBuffer,
+  getTodayIstIso,
   resolveStationCode,
 } from './data/corridorData';
 import { fetchCorridorRoutes, simulateRiskRemote } from './lib/fogmodeApi';
@@ -46,6 +48,7 @@ interface PersistedState {
   startStation: string;
   endStation: string;
   junctionStation: string;
+  travelDate: string;
   pace: PaceMinutes;
   selectedFallbackId: string | null;
   trackedConnections: TrackedConnection[];
@@ -65,6 +68,7 @@ const DEFAULT_STATE: PersistedState = {
   startStation: 'NDLS · New Delhi',
   endStation: 'BSB · Varanasi',
   junctionStation: '',
+  travelDate: getTodayIstIso(),
   pace: 10,
   selectedFallbackId: null,
   trackedConnections: INITIAL_TRACKED_CONNECTIONS,
@@ -87,10 +91,16 @@ function loadPersistedState(): PersistedState {
     const parsed = JSON.parse(raw) as Partial<PersistedState>;
     const rawJunction = parsed.junctionStation ?? '';
     const cleanedJunction = rawJunction.toLowerCase().includes('(auto)') ? '' : rawJunction;
+    const todayIst = getTodayIstIso();
+    const rawDate = typeof parsed.travelDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.travelDate)
+      ? parsed.travelDate
+      : todayIst;
+    const validDate = rawDate < todayIst ? todayIst : rawDate;
     return {
       ...DEFAULT_STATE,
       ...parsed,
       junctionStation: cleanedJunction,
+      travelDate: validDate,
       simulator: {
         ...DEFAULT_SIMULATOR,
         ...(parsed.simulator ?? {}),
@@ -156,12 +166,14 @@ export default function App() {
       startInput?: string;
       endInput?: string;
       junctionInput?: string;
+      dateOverride?: string;
       paceOverride?: PaceMinutes;
       manual?: boolean;
     }) => {
       const startInput = opts?.startInput ?? state.startStation;
       const endInput = opts?.endInput ?? state.endStation;
       const junctionInput = (opts?.junctionInput ?? state.junctionStation).trim();
+      const travelDateValue = opts?.dateOverride ?? state.travelDate;
       const paceValue = opts?.paceOverride ?? state.pace;
       const isManual = Boolean(opts?.manual);
 
@@ -209,6 +221,7 @@ export default function App() {
           end: endCode,
           junction: junctionCode,
           pace: paceValue,
+          date: travelDateValue,
         });
         if (requestSeqRef.current !== seq) return;
 
@@ -273,10 +286,10 @@ export default function App() {
         }
       }
     },
-    [state.startStation, state.endStation, state.junctionStation, state.pace]
+    [state.startStation, state.endStation, state.junctionStation, state.travelDate, state.pace]
   );
 
-  // Auto-fetch when user selects valid stations, clears junction, or changes pace
+  // Auto-fetch when user selects valid stations, clears junction, changes date, or changes pace
   useEffect(() => {
     const startCode = resolveStationCode(state.startStation);
     const endCode = resolveStationCode(state.endStation);
@@ -298,7 +311,7 @@ export default function App() {
     return () => {
       window.clearTimeout(timer);
     };
-  }, [state.startStation, state.endStation, state.junctionStation, state.pace, runRouteSearch]);
+  }, [state.startStation, state.endStation, state.junctionStation, state.travelDate, state.pace, runRouteSearch]);
 
   const handleNavigate = (nextRoute: AppRoute) => {
     setRoute(nextRoute);
@@ -491,7 +504,7 @@ export default function App() {
 
   const startCode = resolveStationCode(state.startStation) ?? extractStationCode(state.startStation, activeCorridor.start);
   const endCode = resolveStationCode(state.endStation) ?? extractStationCode(state.endStation, activeCorridor.end);
-  const corridorLabel = `${startCode} → ${endCode} Winter Corridor`;
+  const corridorLabel = `${startCode} → ${endCode} · ${formatDateShort(state.travelDate)}`;
   const activeSelectedPair =
     livePairs.find((p) => p.id === state.selectedPairId) ?? livePairs[0] ?? null;
 
@@ -514,11 +527,13 @@ export default function App() {
           startStation={state.startStation}
           endStation={state.endStation}
           junctionStation={state.junctionStation}
+          travelDate={state.travelDate}
           onChangeStartStation={(startStation) => setState((prev) => ({ ...prev, startStation }))}
           onChangeEndStation={(endStation) => setState((prev) => ({ ...prev, endStation }))}
           onChangeJunctionStation={(junctionStation) =>
             setState((prev) => ({ ...prev, junctionStation }))
           }
+          onChangeTravelDate={(travelDate) => setState((prev) => ({ ...prev, travelDate }))}
           onSwapStations={handleSwapStations}
           onSearch={() => void runRouteSearch({ manual: true })}
           pace={state.pace}

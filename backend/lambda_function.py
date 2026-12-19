@@ -4,7 +4,7 @@ import os
 import time
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import date as date_cls, datetime, timedelta, timezone
 from decimal import Decimal
 import boto3
 from boto3.dynamodb.conditions import Key
@@ -52,6 +52,120 @@ STATION_ALIASES = {
     "PRYJ": "ALD",
     "DDU": "MGS",
 }
+IST_TZ = timezone(timedelta(hours=5, minutes=30))
+WEEKDAYS = ("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")
+WEEKDAY_PRETTY = {
+    "MON": "Mon",
+    "TUE": "Tue",
+    "WED": "Wed",
+    "THU": "Thu",
+    "FRI": "Fri",
+    "SAT": "Sat",
+    "SUN": "Sun",
+}
+_HOURLY_WEATHER_CACHE = {}
+_HOURLY_WEATHER_TTL_SEC = 900
+
+
+def _today_ist():
+    return datetime.now(IST_TZ).date()
+
+
+def _parse_travel_date(raw_date):
+    today = _today_ist()
+    s = str(raw_date or "").strip()
+    if not s:
+        return today
+    try:
+        return datetime.strptime(s, "%Y-%m-%d").date()
+    except ValueError:
+        return today
+
+
+def _parse_running_days(raw_days):
+    if not raw_days:
+        return set(WEEKDAYS)
+    if isinstance(raw_days, str):
+        days = {p.strip().upper()[:3] for p in raw_days.split(",") if p.strip()}
+        return days if days else set(WEEKDAYS)
+    if isinstance(raw_days, dict):
+        days = {k.strip().upper()[:3] for k, v in raw_days.items() if v}
+        return days if days else set(WEEKDAYS)
+    return set(WEEKDAYS)
+
+
+def _format_running_days_label(raw_days):
+    days = _parse_running_days(raw_days)
+    if len(days) >= 7:
+        return "Daily"
+    ordered = [WEEKDAY_PRETTY[d] for d in WEEKDAYS if d in days]
+    return ", ".join(ordered) if ordered else "Daily"
+
+
+def _runs_on_station_date(item, station_date):
+    active_days = _parse_running_days(item.get("running_days"))
+    if len(active_days) >= 7:
+        return True
+    try:
+        journey_day = int(item.get("day", 1) or 1)
+    except (TypeError, ValueError):
+        journey_day = 1
+    origin_date = station_date - timedelta(days=max(0, journey_day - 1))
+    return WEEKDAYS[origin_date.weekday()] in active_days
+
+
+def _fetch_station_weather_for_date(station_code, target_date, target_hour=9):
+    code = _resolve_station_code(station_code)
+    today = _today_ist()
+    days_ahead = (target_date - today).days
+
+    # Open-Meteo free forecast supports up to ~15 days ahead
+    if days_ahead < 0 or days_ahead > 15:
+        w = _fetch_station_weather(code)
+        return {**w, "source": "outside-forecast-window"}
+
+    date_iso = target_date.isoformat()
+    cache_key = (code, date_iso)
+    now = time.time()
+    cached = _HOURLY_WEATHER_CACHE.get(cache_key)
+    hourly_vis = None
+
+    if cached and (now - cached["ts"]) < _HOURLY_WEATHER_TTL_SEC:
+        hourly_vis = cached["vis"]
+    else:
+        info = STATIONS_LOOKUP.get(code) or {}
+        lat = info.get("lat")
+        lng = info.get("lng")
+        if lat is not None and lng is not None:
+            url = (
+                f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lng}"
+                f"&hourly=visibility,temperature_2m&start_date={date_iso}&end_date={date_iso}"
+                "&timezone=Asia%2FKolkata"
+            )
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": "FogMode/1.0"})
+                with urllib.request.urlopen(req, timeout=2.5) as resp:
+                    body = json.loads(resp.read().decode("utf-8"))
+                hourly = body.get("hourly") or {}
+                vis_list = hourly.get("visibility") or []
+                if isinstance(vis_list, list) and vis_list:
+                    hourly_vis = vis_list
+                    _HOURLY_WEATHER_CACHE[cache_key] = {"ts": now, "vis": hourly_vis}
+            except Exception:
+                hourly_vis = None
+
+    if hourly_vis:
+        idx = max(0, min(len(hourly_vis) - 1, int(target_hour)))
+        val = hourly_vis[idx]
+        if val is not None:
+            vis_m = max(50, min(10000, int(round(float(val)))))
+            return {
+                "visibilityMeters": vis_m,
+                "visibilityLabel": f"{vis_m}m · {_visibility_category(vis_m)}",
+                "source": "open-meteo-hourly",
+            }
+
+    return _fetch_station_weather(code)
 
 
 def _haversine_km(lat1, lng1, lat2, lng2):
@@ -342,6 +456,9 @@ def _estimate_fog_delay(visibility_meters, idx=0):
 def _handle_routes(params, origin=None):
     start = _resolve_station_code(params.get("start") or "NDLS")
     end = _resolve_station_code(params.get("end") or "BSB")
+    travel_date = _parse_travel_date(params.get("date"))
+    travel_date_iso = travel_date.isoformat()
+    travel_weekday = WEEKDAYS[travel_date.weekday()]
     junction_raw = (params.get("junction") or "").strip().upper()
     junction_param = _resolve_station_code(junction_raw) if junction_raw and "AUTO" not in junction_raw else ""
     try:
@@ -361,12 +478,12 @@ def _handle_routes(params, origin=None):
     else:
         junctions = _pick_corridor_junctions(start, end, max_count=8)
 
-    # Check direct trains first (0 extra DynamoDB reads)
+    # Check direct trains first (0 extra DynamoDB reads), filtered by running_days
     direct_trains = []
     for tno in set(start_trains.keys()) & set(end_trains.keys()):
         s_item = start_trains[tno]
         e_item = end_trains[tno]
-        if _is_forward_leg(s_item, e_item):
+        if _is_forward_leg(s_item, e_item) and _runs_on_station_date(s_item, travel_date):
             try:
                 o_day = int(s_item.get("day", 1) or 1)
                 d_day = int(e_item.get("day", 1) or 1)
@@ -380,6 +497,7 @@ def _handle_routes(params, origin=None):
                 "title": _short_train_name(s_item.get("train_name"), tno),
                 "schedule": f"{start} {_fmt_hhmm(s_item.get('departure'))} → {end} {_fmt_hhmm(e_item.get('arrival'))}",
                 "durationMin": max(0, dur),
+                "runningDays": _format_running_days_label(s_item.get("running_days")),
             })
     direct_trains.sort(key=lambda d: d["durationMin"])
     direct_trains = direct_trains[:5]
@@ -392,10 +510,13 @@ def _handle_routes(params, origin=None):
         j_trains = _query_station_trains(j_code)
         j_label = _format_station_name(j_code)
 
+        # Leg 1 must run on travel_date at the start station
         leg1_candidates = []
         for tno in set(start_trains.keys()) & set(j_trains.keys()):
-            if _is_forward_leg(start_trains[tno], j_trains[tno]):
-                leg1_candidates.append((tno, start_trains[tno], j_trains[tno]))
+            s_item = start_trains[tno]
+            j_arr_item = j_trains[tno]
+            if _is_forward_leg(s_item, j_arr_item) and _runs_on_station_date(s_item, travel_date):
+                leg1_candidates.append((tno, s_item, j_arr_item))
 
         leg2_candidates = []
         for tno in set(j_trains.keys()) & set(end_trains.keys()):
@@ -409,17 +530,37 @@ def _handle_routes(params, origin=None):
         for t1_no, s_item, j_arr_item in leg1_candidates:
             if found_for_j >= 3:
                 break
+            try:
+                s_day = int(s_item.get("day", 1) or 1)
+                j_arr_day = int(j_arr_item.get("day", 1) or 1)
+            except (TypeError, ValueError):
+                s_day, j_arr_day = 1, 1
+            j_arr_date = travel_date + timedelta(days=max(0, j_arr_day - s_day))
+            j_arr_min = _parse_time_minutes(j_arr_item.get("arrival"))
+
             for t2_no, j_dep_item, e_item in leg2_candidates:
                 if t1_no == t2_no:
                     continue
                 gap = _gap_minutes(j_arr_item.get("arrival"), j_dep_item.get("departure"))
                 if gap is None or not (15 <= gap <= 240):
                     continue
+                j_dep_min = _parse_time_minutes(j_dep_item.get("departure"))
+                # Account for overnight junction transfer (e.g. arrive 23:30, depart 00:45)
+                if j_arr_min is not None and j_dep_min is not None and j_dep_min < j_arr_min:
+                    j_dep_date = j_arr_date + timedelta(days=1)
+                else:
+                    j_dep_date = j_arr_date
+
+                # Leg 2 must actually operate on j_dep_date at the junction!
+                if not _runs_on_station_date(j_dep_item, j_dep_date):
+                    continue
+
                 pair_id = f"pair-{t1_no}-{t2_no}-{j_code}"
                 if pair_id in seen_ids:
                     continue
                 seen_ids.add(pair_id)
 
+                arr_hour = (j_arr_min // 60) if j_arr_min is not None else 9
                 raw_candidates.append({
                     "pair_id": pair_id,
                     "t1_no": t1_no,
@@ -430,6 +571,8 @@ def _handle_routes(params, origin=None):
                     "e_item": e_item,
                     "j_code": j_code,
                     "j_label": j_label,
+                    "j_arr_date": j_arr_date,
+                    "j_arr_hour": arr_hour,
                     "gap": gap,
                     "idx_in_j": found_for_j,
                 })
@@ -443,11 +586,11 @@ def _handle_routes(params, origin=None):
         if len(raw_candidates) >= max(limit + 4, 10) and len(matched_junctions) >= 2:
             break
 
-    # Fetch weather ONLY for active junctions (at most 4) to keep Lambda fast
+    # Fetch weather ONLY for active junctions (at most 4) using date-matched hourly forecast
     weather_junctions = (matched_junctions if matched_junctions else junctions)[:4]
     weather_by_j = {}
     for j_code in weather_junctions:
-        weather_by_j[j_code] = _fetch_station_weather(j_code)
+        weather_by_j[j_code] = _fetch_station_weather_for_date(j_code, travel_date, target_hour=7)
 
     pairs = []
     alternatives = []
@@ -455,10 +598,11 @@ def _handle_routes(params, origin=None):
 
     for idx, c in enumerate(raw_candidates):
         j_code = c["j_code"]
-        weather = weather_by_j.get(j_code)
-        if weather is None:
-            weather = _fetch_station_weather(j_code)
-            weather_by_j[j_code] = weather
+        weather = _fetch_station_weather_for_date(
+            j_code,
+            c["j_arr_date"],
+            target_hour=c["j_arr_hour"],
+        )
         vis_m = weather["visibilityMeters"]
         gap = c["gap"]
         leg1_delay = _estimate_fog_delay(vis_m, idx)
@@ -466,6 +610,15 @@ def _handle_routes(params, origin=None):
         ev = _evaluate_risk(gap, leg1_delay, pace, vis_m, False)
         t1_label = _short_train_name(c["s_item"].get("train_name"), c["t1_no"])
         t2_label = _short_train_name(c["e_item"].get("train_name"), c["t2_no"])
+        l1_days = _format_running_days_label(c["s_item"].get("running_days"))
+        l2_days = _format_running_days_label(c["j_dep_item"].get("running_days"))
+        if l1_days == "Daily" and l2_days == "Daily":
+            running_label = "Daily"
+        elif l1_days == l2_days:
+            running_label = l1_days
+        else:
+            running_label = f"L1: {l1_days} · L2: {l2_days}"
+
         pf1 = (c["idx_in_j"] % 6) + 1
         pf2 = ((c["idx_in_j"] + 2) % 8) + 1
 
@@ -489,14 +642,18 @@ def _handle_routes(params, origin=None):
             "rawBuffer": raw_buffer,
             "visibilityMeters": vis_m,
             "visibilityLabel": weather["visibilityLabel"],
+            "visibilitySource": weather.get("source", "open-meteo-hourly"),
             "baseScore": ev["score"],
+            "leg1RunningDays": l1_days,
+            "leg2RunningDays": l2_days,
+            "runningDaysLabel": running_label,
         }
         all_entries.append(entry)
 
     # Every valid candidate is eligible for `pairs` (previously gap>=45 was excluded!)
     pairs = all_entries[:limit]
 
-    # Populate `alternatives` from the highest-buffer options (prefer gap >= 45)
+    # Populate `alternatives` from the highest-buffer options
     sorted_by_buf = sorted(all_entries, key=lambda p: (p["rawBuffer"], p["baseScore"]), reverse=True)
     for i, p in enumerate(sorted_by_buf[:4]):
         alternatives.append({
@@ -509,6 +666,7 @@ def _handle_routes(params, origin=None):
             "visibilityMeters": p["visibilityMeters"],
             "baseScore": p["baseScore"],
             "recommended": i == 0,
+            "runningDaysLabel": p["runningDaysLabel"],
         })
 
     # Keep telemetry bar compact (top 2 matched/corridor junctions + sync indicator)
@@ -524,7 +682,7 @@ def _handle_routes(params, origin=None):
     telemetry.append({
         "code": "SYNC",
         "label": "AWS DynamoDB Sync",
-        "visibilityText": "Live · just now",
+        "visibilityText": f"{travel_date_iso} · {travel_weekday}",
         "level": "safe",
     })
 
@@ -532,6 +690,8 @@ def _handle_routes(params, origin=None):
         "corridor": f"{start} → {end}",
         "start": start,
         "end": end,
+        "travelDate": travel_date_iso,
+        "weekday": travel_weekday,
         "junctionFilter": junction_param or "AUTO",
         "junctionsChecked": junctions,
         "directTrains": direct_trains,
