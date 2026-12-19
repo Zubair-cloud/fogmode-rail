@@ -1,10 +1,12 @@
 import { Check, WarningOctagon } from '@phosphor-icons/react';
 import { PACE_OPTIONS, formatMinutesSigned } from '../data/corridorData';
-import type { AlternativePair, PaceMinutes } from '../types/rail';
+import type { AlternativePair, PaceMinutes, TrainPair } from '../types/rail';
 
 interface AlternativesViewProps {
   alternatives: AlternativePair[];
   selectedFallbackId: string | null;
+  selectedPair?: TrainPair | null;
+  corridorLabel?: string;
   pace: PaceMinutes;
   onSelectFallback: (alt: AlternativePair) => void;
 }
@@ -12,6 +14,8 @@ interface AlternativesViewProps {
 export function AlternativesView({
   alternatives,
   selectedFallbackId,
+  selectedPair = null,
+  corridorLabel = 'Current Corridor',
   pace,
   onSelectFallback,
 }: AlternativesViewProps) {
@@ -33,16 +37,15 @@ export function AlternativesView({
           />
           <div className="flex flex-col gap-1">
             <span className="text-xs font-semibold text-danger tracking-[0.04em]">
-              FALLBACKS ACTIVATED
+              FALLBACKS READY · {corridorLabel}
             </span>
             <h2 className="hidden md:block font-title text-[16px] leading-[22px] font-semibold text-on-surface">
-              12420 Gomti Exp → 12582 Banaras SF
+              {selectedPair ? selectedPair.title : `Alternative pairs for ${corridorLabel}`}
             </h2>
             <p className="text-xs text-on-surface md:text-on-surface-muted leading-4">
-              <span className="md:hidden">12420 Gomti Exp → 12582 Banaras SF at </span>
-              <span className="hidden md:inline">Transfer at </span>
-              PRYJ is AT RISK (+7m raw buffer, 90m fog). Safer pairs clear your {pace}m transfer
-              pace.
+              {selectedPair
+                ? `Transfer at ${selectedPair.junctionCode} (${formatMinutesSigned(selectedPair.rawBuffer)} raw buffer, ${selectedPair.visibilityLabel}). Ranked alternatives clear your ${pace}m transfer pace.`
+                : `Safer connecting options ranked by junction buffer and visibility for your ${pace}m transfer pace.`}
             </p>
           </div>
         </section>

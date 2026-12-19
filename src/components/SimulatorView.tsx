@@ -34,6 +34,25 @@ export function SimulatorView({
   onNavigate,
 }: SimulatorViewProps) {
   const activePair = pairs.find((p) => p.id === simulator.pairId) ?? pairs[1] ?? pairs[0];
+  if (!activePair) {
+    return (
+      <section className="bg-surface-container border border-outline rounded-lg p-6 shadow-card flex flex-col items-start gap-3">
+        <h2 className="font-headline text-[18px] leading-6 font-bold text-on-surface">
+          No connecting pair available to simulate
+        </h2>
+        <p className="text-xs text-on-surface-muted">
+          Go back to Home and select a corridor with available transfer pairs first.
+        </p>
+        <button
+          type="button"
+          onClick={() => onNavigate('home')}
+          className="px-4 py-2 rounded-full bg-primary text-on-primary text-xs font-semibold cursor-pointer"
+        >
+          Back to Home
+        </button>
+      </section>
+    );
+  }
   const paceMeta = PACE_OPTIONS.find((p) => p.minutes === pace) ?? PACE_OPTIONS[1];
   const evaluation = evaluateSimulation(
     activePair,

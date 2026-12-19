@@ -1,4 +1,5 @@
 import json
+import math
 import os
 import time
 import urllib.parse
@@ -36,11 +37,67 @@ _WEATHER_TTL_SEC = 300
 _STATION_QUERY_CACHE = {}
 _STATION_TTL_SEC = 600
 
-DEFAULT_JUNCTIONS = ["CNB", "ALD", "MGS", "ALJN", "LKO", "AGC", "MTJ"]
+MAJOR_HUBS = [
+    # North
+    "NDLS", "CNB", "ALD", "MGS", "ALJN", "LKO", "AGC", "MTJ", "UMB", "ASR", "JP", "JHS", "GWL", "BSB",
+    # Central & East
+    "BPL", "ET", "JBP", "KTE", "NGP", "PNBE", "GAYA", "HWH", "SDAH", "KGP", "BBS", "VSKP", "BSP", "R", "TATA", "RNC", "NJP", "GHY",
+    # South
+    "BZA", "GNT", "SC", "KCG", "HYB", "GTL", "DMM", "RU", "TPTY", "MAS", "KPD", "JTJ", "ED", "CBE", "TPJ", "MDU", "SBC", "YPR", "ERS", "SRR", "TVC", "MAQ",
+    # West
+    "PUNE", "DD", "SUR", "MRJ", "CSTM", "LTT", "BCT", "PNVL", "ADI", "BRC", "ST", "RTM", "KOTA",
+]
+FALLBACK_JUNCTIONS = ["CNB", "ALD", "MGS", "BPL", "NGP", "SC", "BZA", "MAS"]
 STATION_ALIASES = {
     "PRYJ": "ALD",
     "DDU": "MGS",
 }
+
+
+def _haversine_km(lat1, lng1, lat2, lng2):
+    r = 6371.0
+    p1 = math.radians(lat1)
+    p2 = math.radians(lat2)
+    dp = math.radians(lat2 - lat1)
+    dl = math.radians(lng2 - lng1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.asin(min(1.0, math.sqrt(a)))
+
+
+def _pick_corridor_junctions(start, end, max_count=8):
+    s_info = STATIONS_LOOKUP.get(start) or {}
+    e_info = STATIONS_LOOKUP.get(end) or {}
+    s_lat, s_lng = s_info.get("lat"), s_info.get("lng")
+    e_lat, e_lng = e_info.get("lat"), e_info.get("lng")
+
+    if s_lat is None or s_lng is None or e_lat is None or e_lng is None:
+        return [j for j in FALLBACK_JUNCTIONS if j not in (start, end)][:max_count]
+
+    direct_km = _haversine_km(s_lat, s_lng, e_lat, e_lng)
+    candidates = []
+    for hub in MAJOR_HUBS:
+        if hub in (start, end):
+            continue
+        h_info = STATIONS_LOOKUP.get(hub) or {}
+        h_lat, h_lng = h_info.get("lat"), h_info.get("lng")
+        if h_lat is None or h_lng is None:
+            continue
+        d1 = _haversine_km(s_lat, s_lng, h_lat, h_lng)
+        d2 = _haversine_km(h_lat, h_lng, e_lat, e_lng)
+        detour = d1 + d2
+        # Mildly discourage hubs sitting right next to origin/destination on long trips
+        edge_penalty = 0.0
+        if direct_km > 120 and (d1 < 25 or d2 < 25):
+            edge_penalty = 180.0
+        candidates.append((detour + edge_penalty, detour, hub))
+
+    candidates.sort(key=lambda x: x[0])
+    # Prefer hubs reasonably close to the corridor ellipse
+    max_detour = direct_km * 2.2 + 160.0 if direct_km > 50 else 500.0
+    in_corridor = [hub for _, detour, hub in candidates if detour <= max_detour]
+    if len(in_corridor) >= 3:
+        return in_corridor[:max_count]
+    return [hub for _, _, hub in candidates[:max_count]]
 
 
 def _resolve_station_code(code):
@@ -177,10 +234,17 @@ def _query_station_trains(station_code):
     items = []
     kwargs = {
         "KeyConditionExpression": Key("station_code").eq(code),
-        "Limit": 400,
+        "Limit": 600,
     }
-    resp = schedules_table.query(**kwargs)
-    items.extend(resp.get("Items", []))
+    pages = 0
+    while pages < 3:
+        resp = schedules_table.query(**kwargs)
+        items.extend(resp.get("Items", []))
+        pages += 1
+        last_key = resp.get("LastEvaluatedKey")
+        if not last_key or len(items) >= 1200:
+            break
+        kwargs["ExclusiveStartKey"] = last_key
 
     by_train = {}
     for item in items:
@@ -295,25 +359,38 @@ def _handle_routes(params, origin=None):
     if junction_param:
         junctions = [junction_param]
     else:
-        junctions = [j for j in DEFAULT_JUNCTIONS if j != start and j != end][:3]
+        junctions = _pick_corridor_junctions(start, end, max_count=8)
 
-    pairs = []
-    alternatives = []
-    telemetry = []
+    # Check direct trains first (0 extra DynamoDB reads)
+    direct_trains = []
+    for tno in set(start_trains.keys()) & set(end_trains.keys()):
+        s_item = start_trains[tno]
+        e_item = end_trains[tno]
+        if _is_forward_leg(s_item, e_item):
+            try:
+                o_day = int(s_item.get("day", 1) or 1)
+                d_day = int(e_item.get("day", 1) or 1)
+            except (TypeError, ValueError):
+                o_day, d_day = 1, 1
+            o_dep = _parse_time_minutes(s_item.get("departure")) or 0
+            d_arr = _parse_time_minutes(e_item.get("arrival")) or 0
+            dur = (d_day - 1) * 1440 + d_arr - ((o_day - 1) * 1440 + o_dep)
+            direct_trains.append({
+                "trainNumber": tno,
+                "title": _short_train_name(s_item.get("train_name"), tno),
+                "schedule": f"{start} {_fmt_hhmm(s_item.get('departure'))} → {end} {_fmt_hhmm(e_item.get('arrival'))}",
+                "durationMin": max(0, dur),
+            })
+    direct_trains.sort(key=lambda d: d["durationMin"])
+    direct_trains = direct_trains[:5]
+
+    raw_candidates = []
     seen_ids = set()
+    matched_junctions = []
 
     for j_code in junctions:
         j_trains = _query_station_trains(j_code)
-        weather = _fetch_station_weather(j_code)
-        vis_m = weather["visibilityMeters"]
         j_label = _format_station_name(j_code)
-
-        telemetry.append({
-            "code": j_code,
-            "label": f"{j_label} ({j_code})",
-            "visibilityText": weather["visibilityLabel"],
-            "level": _visibility_level(vis_m),
-        })
 
         leg1_candidates = []
         for tno in set(start_trains.keys()) & set(j_trains.keys()):
@@ -330,87 +407,120 @@ def _handle_routes(params, origin=None):
 
         found_for_j = 0
         for t1_no, s_item, j_arr_item in leg1_candidates:
-            if found_for_j >= 4:
+            if found_for_j >= 3:
                 break
             for t2_no, j_dep_item, e_item in leg2_candidates:
                 if t1_no == t2_no:
                     continue
                 gap = _gap_minutes(j_arr_item.get("arrival"), j_dep_item.get("departure"))
-                if gap is None or not (15 <= gap <= 180):
+                if gap is None or not (15 <= gap <= 240):
                     continue
                 pair_id = f"pair-{t1_no}-{t2_no}-{j_code}"
                 if pair_id in seen_ids:
                     continue
                 seen_ids.add(pair_id)
 
-                leg1_delay = _estimate_fog_delay(vis_m, len(pairs) + found_for_j)
-                raw_buffer = gap - leg1_delay
-                ev = _evaluate_risk(gap, leg1_delay, pace, vis_m, False)
-                t1_label = _short_train_name(s_item.get("train_name"), t1_no)
-                t2_label = _short_train_name(e_item.get("train_name"), t2_no)
-                pf1 = (found_for_j % 6) + 1
-                pf2 = ((found_for_j + 2) % 8) + 1
-
-                schedule = (
-                    f"{start} {_fmt_hhmm(s_item.get('departure'))} → "
-                    f"{j_code} {_fmt_hhmm(j_arr_item.get('arrival'))} / "
-                    f"{_fmt_hhmm(j_dep_item.get('departure'))} → "
-                    f"{end} {_fmt_hhmm(e_item.get('arrival'))}"
-                )
-
-                entry = {
-                    "id": pair_id,
-                    "title": f"{t1_label} → {t2_label}",
-                    "junctionCode": j_code,
-                    "junctionName": f"Transfer at {j_label} ({j_code})",
-                    "schedule": schedule,
-                    "platforms": f"PF {pf1} → PF {pf2} · Leg 1 +{leg1_delay}m est. delay",
-                    "platformWalkLabel": f"PF {pf1} → PF {pf2}",
-                    "leg1Delay": leg1_delay,
-                    "scheduledGap": gap,
-                    "rawBuffer": raw_buffer,
-                    "visibilityMeters": vis_m,
-                    "visibilityLabel": weather["visibilityLabel"],
-                    "baseScore": ev["score"],
-                }
-
-                if gap >= 45 and len(alternatives) < 4:
-                    alternatives.append({
-                        "id": f"alt-{t1_no}-{t2_no}-{j_code}",
-                        "title": entry["title"],
-                        "junctionCode": j_code,
-                        "schedule": schedule,
-                        "details": f"PF {pf1} → PF {pf2} · +{raw_buffer}m buffer · {vis_m}m visibility",
-                        "rawBuffer": raw_buffer,
-                        "visibilityMeters": vis_m,
-                        "baseScore": ev["score"],
-                        "recommended": len(alternatives) == 0,
-                    })
-                elif len(pairs) < limit:
-                    pairs.append(entry)
-
+                raw_candidates.append({
+                    "pair_id": pair_id,
+                    "t1_no": t1_no,
+                    "t2_no": t2_no,
+                    "s_item": s_item,
+                    "j_arr_item": j_arr_item,
+                    "j_dep_item": j_dep_item,
+                    "e_item": e_item,
+                    "j_code": j_code,
+                    "j_label": j_label,
+                    "gap": gap,
+                    "idx_in_j": found_for_j,
+                })
                 found_for_j += 1
-                if found_for_j >= 4:
+                if found_for_j >= 3:
                     break
 
-    # Ensure alternatives always has at least 1 option if pairs exist
-    if not alternatives and pairs:
-        sorted_by_buf = sorted(pairs, key=lambda p: p["rawBuffer"], reverse=True)
-        for i, p in enumerate(sorted_by_buf[:3]):
-            alternatives.append({
-                "id": f"alt-{p['id']}",
-                "title": p["title"],
-                "junctionCode": p["junctionCode"],
-                "schedule": p["schedule"],
-                "details": f"{p['platformWalkLabel']} · {p['rawBuffer']:+d}m buffer · {p['visibilityMeters']}m visibility",
-                "rawBuffer": p["rawBuffer"],
-                "visibilityMeters": p["visibilityMeters"],
-                "baseScore": p["baseScore"],
-                "recommended": i == 0,
-            })
+        if found_for_j > 0:
+            matched_junctions.append(j_code)
+        # Stop scanning once we have plenty of candidates across multiple junctions
+        if len(raw_candidates) >= max(limit + 4, 10) and len(matched_junctions) >= 2:
+            break
 
-    # Keep telemetry bar compact (2 stations + sync indicator)
-    telemetry = telemetry[:2]
+    # Fetch weather ONLY for active junctions (at most 4) to keep Lambda fast
+    weather_junctions = (matched_junctions if matched_junctions else junctions)[:4]
+    weather_by_j = {}
+    for j_code in weather_junctions:
+        weather_by_j[j_code] = _fetch_station_weather(j_code)
+
+    pairs = []
+    alternatives = []
+    all_entries = []
+
+    for idx, c in enumerate(raw_candidates):
+        j_code = c["j_code"]
+        weather = weather_by_j.get(j_code)
+        if weather is None:
+            weather = _fetch_station_weather(j_code)
+            weather_by_j[j_code] = weather
+        vis_m = weather["visibilityMeters"]
+        gap = c["gap"]
+        leg1_delay = _estimate_fog_delay(vis_m, idx)
+        raw_buffer = gap - leg1_delay
+        ev = _evaluate_risk(gap, leg1_delay, pace, vis_m, False)
+        t1_label = _short_train_name(c["s_item"].get("train_name"), c["t1_no"])
+        t2_label = _short_train_name(c["e_item"].get("train_name"), c["t2_no"])
+        pf1 = (c["idx_in_j"] % 6) + 1
+        pf2 = ((c["idx_in_j"] + 2) % 8) + 1
+
+        schedule = (
+            f"{start} {_fmt_hhmm(c['s_item'].get('departure'))} → "
+            f"{j_code} {_fmt_hhmm(c['j_arr_item'].get('arrival'))} / "
+            f"{_fmt_hhmm(c['j_dep_item'].get('departure'))} → "
+            f"{end} {_fmt_hhmm(c['e_item'].get('arrival'))}"
+        )
+
+        entry = {
+            "id": c["pair_id"],
+            "title": f"{t1_label} → {t2_label}",
+            "junctionCode": j_code,
+            "junctionName": f"Transfer at {c['j_label']} ({j_code})",
+            "schedule": schedule,
+            "platforms": f"PF {pf1} → PF {pf2} · Leg 1 +{leg1_delay}m est. delay",
+            "platformWalkLabel": f"PF {pf1} → PF {pf2}",
+            "leg1Delay": leg1_delay,
+            "scheduledGap": gap,
+            "rawBuffer": raw_buffer,
+            "visibilityMeters": vis_m,
+            "visibilityLabel": weather["visibilityLabel"],
+            "baseScore": ev["score"],
+        }
+        all_entries.append(entry)
+
+    # Every valid candidate is eligible for `pairs` (previously gap>=45 was excluded!)
+    pairs = all_entries[:limit]
+
+    # Populate `alternatives` from the highest-buffer options (prefer gap >= 45)
+    sorted_by_buf = sorted(all_entries, key=lambda p: (p["rawBuffer"], p["baseScore"]), reverse=True)
+    for i, p in enumerate(sorted_by_buf[:4]):
+        alternatives.append({
+            "id": f"alt-{p['id']}",
+            "title": p["title"],
+            "junctionCode": p["junctionCode"],
+            "schedule": p["schedule"],
+            "details": f"{p['platformWalkLabel']} · {p['rawBuffer']:+d}m buffer · {p['visibilityMeters']}m visibility",
+            "rawBuffer": p["rawBuffer"],
+            "visibilityMeters": p["visibilityMeters"],
+            "baseScore": p["baseScore"],
+            "recommended": i == 0,
+        })
+
+    # Keep telemetry bar compact (top 2 matched/corridor junctions + sync indicator)
+    telemetry = []
+    for j_code in weather_junctions[:2]:
+        w = weather_by_j[j_code]
+        telemetry.append({
+            "code": j_code,
+            "label": f"{_format_station_name(j_code)} ({j_code})",
+            "visibilityText": w["visibilityLabel"],
+            "level": _visibility_level(w["visibilityMeters"]),
+        })
     telemetry.append({
         "code": "SYNC",
         "label": "AWS DynamoDB Sync",
@@ -423,12 +533,15 @@ def _handle_routes(params, origin=None):
         "start": start,
         "end": end,
         "junctionFilter": junction_param or "AUTO",
+        "junctionsChecked": junctions,
+        "directTrains": direct_trains,
         "pairs": pairs,
         "alternatives": alternatives,
         "telemetry": telemetry,
         "counts": {
             "startTrains": len(start_trains),
             "endTrains": len(end_trains),
+            "directTrains": len(direct_trains),
             "pairsReturned": len(pairs),
             "alternativesReturned": len(alternatives),
         },

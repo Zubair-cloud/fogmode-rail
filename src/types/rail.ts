@@ -80,3 +80,10 @@ export interface StationOption {
   name: string;
   label: string;
 }
+
+export interface DirectTrainOption {
+  trainNumber: string;
+  title: string;
+  schedule: string;
+  durationMin: number;
+}

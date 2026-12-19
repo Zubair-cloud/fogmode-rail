@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertsView } from './components/AlertsView';
 import { AlternativesView } from './components/AlternativesView';
 import { AppShell } from './components/AppShell';
@@ -15,6 +15,7 @@ import {
   formatMinutesSigned,
   getCurrentTime24h,
   getRiskLevelFromBuffer,
+  resolveStationCode,
 } from './data/corridorData';
 import { fetchCorridorRoutes, simulateRiskRemote } from './lib/fogmodeApi';
 import type {
@@ -22,6 +23,7 @@ import type {
   AlternativePair,
   AppRoute,
   CorridorStationTelemetry,
+  DirectTrainOption,
   PaceMinutes,
   SimulatorState,
   TrackedConnection,
@@ -62,7 +64,7 @@ const DEFAULT_STATE: PersistedState = {
   selectedPairId: INITIAL_TRAIN_PAIRS[0].id,
   startStation: 'NDLS · New Delhi',
   endStation: 'BSB · Varanasi',
-  junctionStation: 'CNB · Kanpur Central (Auto)',
+  junctionStation: '',
   pace: 10,
   selectedFallbackId: null,
   trackedConnections: INITIAL_TRACKED_CONNECTIONS,
@@ -83,9 +85,12 @@ function loadPersistedState(): PersistedState {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_STATE;
     const parsed = JSON.parse(raw) as Partial<PersistedState>;
+    const rawJunction = parsed.junctionStation ?? '';
+    const cleanedJunction = rawJunction.toLowerCase().includes('(auto)') ? '' : rawJunction;
     return {
       ...DEFAULT_STATE,
       ...parsed,
+      junctionStation: cleanedJunction,
       simulator: {
         ...DEFAULT_SIMULATOR,
         ...(parsed.simulator ?? {}),
@@ -109,10 +114,17 @@ export default function App() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [livePairs, setLivePairs] = useState<TrainPair[]>(INITIAL_TRAIN_PAIRS);
   const [liveAlternatives, setLiveAlternatives] = useState<AlternativePair[]>(ALTERNATIVE_PAIRS);
+  const [liveDirectTrains, setLiveDirectTrains] = useState<DirectTrainOption[]>([]);
   const [liveTelemetry, setLiveTelemetry] = useState<CorridorStationTelemetry[]>(CORRIDOR_TELEMETRY);
+  const [activeCorridor, setActiveCorridor] = useState<{ start: string; end: string }>({
+    start: 'NDLS',
+    end: 'BSB',
+  });
+  const [routesError, setRoutesError] = useState<string | null>(null);
   const [dataSource, setDataSource] = useState<'dynamodb-live' | 'fallback-local'>('fallback-local');
   const [isLoadingRoutes, setIsLoadingRoutes] = useState<boolean>(false);
   const [isDispatching, setIsDispatching] = useState<boolean>(false);
+  const requestSeqRef = useRef(0);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', isDark);
@@ -139,70 +151,154 @@ export default function App() {
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
-  useEffect(() => {
-    const startCode = extractStationCode(state.startStation, 'NDLS');
-    const endCode = extractStationCode(state.endStation, 'BSB');
-    const junctionInput = state.junctionStation.trim();
-    const junctionCode =
-      !junctionInput || junctionInput.toLowerCase().includes('(auto)')
-        ? undefined
-        : extractStationCode(junctionInput, '');
+  const runRouteSearch = useCallback(
+    async (opts?: {
+      startInput?: string;
+      endInput?: string;
+      junctionInput?: string;
+      paceOverride?: PaceMinutes;
+      manual?: boolean;
+    }) => {
+      const startInput = opts?.startInput ?? state.startStation;
+      const endInput = opts?.endInput ?? state.endStation;
+      const junctionInput = (opts?.junctionInput ?? state.junctionStation).trim();
+      const paceValue = opts?.paceOverride ?? state.pace;
+      const isManual = Boolean(opts?.manual);
 
-    if (startCode.length < 2 || endCode.length < 2 || startCode === endCode) return;
+      const startCode = resolveStationCode(startInput);
+      const endCode = resolveStationCode(endInput);
 
-    let cancelled = false;
-    const timer = window.setTimeout(async () => {
+      if (!startCode || !endCode) {
+        if (isManual) {
+          setRoutesError(
+            'Please choose valid Start and End stations from the dropdown (or enter exact station codes like TPJ, KRNT).'
+          );
+        }
+        return;
+      }
+
+      if (startCode === endCode) {
+        if (isManual) {
+          setRoutesError('Start and End stations must be different.');
+        }
+        return;
+      }
+
+      let junctionCode: string | undefined;
+      if (junctionInput && !junctionInput.toLowerCase().includes('(auto)')) {
+        const resolvedJ = resolveStationCode(junctionInput);
+        if (!resolvedJ) {
+          if (isManual) {
+            setRoutesError(
+              `Unknown junction "${junctionInput}". Pick a station from the list or clear it for Auto.`
+            );
+          }
+          return;
+        }
+        junctionCode = resolvedJ;
+      }
+
+      const seq = requestSeqRef.current + 1;
+      requestSeqRef.current = seq;
       setIsLoadingRoutes(true);
+      setRoutesError(null);
+
       try {
         const res = await fetchCorridorRoutes({
           start: startCode,
           end: endCode,
           junction: junctionCode,
-          pace: state.pace,
+          pace: paceValue,
         });
-        if (cancelled) return;
-        if (res.pairs && res.pairs.length > 0) {
-          setLivePairs(res.pairs);
+        if (requestSeqRef.current !== seq) return;
+
+        const nextPairs = Array.isArray(res.pairs) ? res.pairs : [];
+        const nextAlts = Array.isArray(res.alternatives) ? res.alternatives : [];
+        const nextDirect = Array.isArray(res.directTrains) ? res.directTrains : [];
+        const nextTelemetry = Array.isArray(res.telemetry) ? res.telemetry : [];
+
+        setActiveCorridor({ start: startCode, end: endCode });
+        setLivePairs(nextPairs);
+        setLiveAlternatives(nextAlts);
+        setLiveDirectTrains(nextDirect);
+        setLiveTelemetry(nextTelemetry);
+        setDataSource('dynamodb-live');
+        setRoutesError(null);
+
+        if (nextPairs.length > 0) {
           setState((prev) => {
-            const keepSelected = res.pairs.some((p) => p.id === prev.selectedPairId);
-            const keepSim = res.pairs.some((p) => p.id === prev.simulator.pairId);
+            const keepSelected = nextPairs.some((p) => p.id === prev.selectedPairId);
+            const keepSim = nextPairs.some((p) => p.id === prev.simulator.pairId);
             return {
               ...prev,
-              selectedPairId: keepSelected ? prev.selectedPairId : res.pairs[0].id,
+              selectedPairId: keepSelected ? prev.selectedPairId : nextPairs[0].id,
               simulator: keepSim
                 ? prev.simulator
                 : {
                     ...prev.simulator,
-                    pairId: res.pairs[0].id,
-                    delay: res.pairs[0].leg1Delay,
-                    visibility: Math.min(1000, res.pairs[0].visibilityMeters),
+                    pairId: nextPairs[0].id,
+                    delay: nextPairs[0].leg1Delay,
+                    visibility: Math.min(1000, nextPairs[0].visibilityMeters),
                   },
             };
           });
         }
-        if (res.alternatives && res.alternatives.length > 0) {
-          setLiveAlternatives(res.alternatives);
-        }
-        if (res.telemetry && res.telemetry.length > 0) {
-          setLiveTelemetry(res.telemetry);
-        }
-        setDataSource(res.pairs && res.pairs.length > 0 ? 'dynamodb-live' : 'fallback-local');
-      } catch {
-        if (!cancelled) {
-          setDataSource('fallback-local');
+      } catch (err) {
+        if (requestSeqRef.current !== seq) return;
+        const isDefaultCorridor = startCode === 'NDLS' && endCode === 'BSB' && !junctionCode;
+        const detail =
+          err instanceof Error && err.name === 'AbortError'
+            ? 'Request timed out waiting for AWS API.'
+            : 'Could not reach FogMode AWS API (check network or CORS origin).';
+
+        setActiveCorridor({ start: startCode, end: endCode });
+        setDataSource('fallback-local');
+        setRoutesError(detail);
+
+        // Never masquerade NDLS dummy data as another corridor's results
+        if (isDefaultCorridor) {
+          setLivePairs(INITIAL_TRAIN_PAIRS);
+          setLiveAlternatives(ALTERNATIVE_PAIRS);
+          setLiveDirectTrains([]);
+          setLiveTelemetry(CORRIDOR_TELEMETRY);
+        } else {
+          setLivePairs([]);
+          setLiveAlternatives([]);
+          setLiveDirectTrains([]);
+          setLiveTelemetry([]);
         }
       } finally {
-        if (!cancelled) {
+        if (requestSeqRef.current === seq) {
           setIsLoadingRoutes(false);
         }
       }
-    }, 350);
+    },
+    [state.startStation, state.endStation, state.junctionStation, state.pace]
+  );
+
+  // Auto-fetch when user selects valid stations, clears junction, or changes pace
+  useEffect(() => {
+    const startCode = resolveStationCode(state.startStation);
+    const endCode = resolveStationCode(state.endStation);
+    if (!startCode || !endCode || startCode === endCode) return;
+
+    const junctionInput = state.junctionStation.trim();
+    if (
+      junctionInput &&
+      !junctionInput.toLowerCase().includes('(auto)') &&
+      !resolveStationCode(junctionInput)
+    ) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      void runRouteSearch();
+    }, 300);
 
     return () => {
-      cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [state.startStation, state.endStation, state.junctionStation, state.pace]);
+  }, [state.startStation, state.endStation, state.junctionStation, state.pace, runRouteSearch]);
 
   const handleNavigate = (nextRoute: AppRoute) => {
     setRoute(nextRoute);
@@ -263,6 +359,7 @@ export default function App() {
   const handleDispatchAlert = async () => {
     const activePair =
       livePairs.find((p) => p.id === state.simulator.pairId) ?? livePairs[1] ?? livePairs[0];
+    if (!activePair) return;
     setIsDispatching(true);
     try {
       const remote = await simulateRiskRemote({
@@ -392,9 +489,11 @@ export default function App() {
     }));
   };
 
-  const startCode = extractStationCode(state.startStation, 'NDLS');
-  const endCode = extractStationCode(state.endStation, 'BSB');
+  const startCode = resolveStationCode(state.startStation) ?? extractStationCode(state.startStation, activeCorridor.start);
+  const endCode = resolveStationCode(state.endStation) ?? extractStationCode(state.endStation, activeCorridor.end);
   const corridorLabel = `${startCode} → ${endCode} Winter Corridor`;
+  const activeSelectedPair =
+    livePairs.find((p) => p.id === state.selectedPairId) ?? livePairs[0] ?? null;
 
   return (
     <AppShell
@@ -409,6 +508,7 @@ export default function App() {
       {route === 'home' && (
         <HomeView
           pairs={livePairs}
+          directTrains={liveDirectTrains}
           selectedPairId={state.selectedPairId}
           onSelectPair={handleSelectPair}
           startStation={state.startStation}
@@ -420,12 +520,15 @@ export default function App() {
             setState((prev) => ({ ...prev, junctionStation }))
           }
           onSwapStations={handleSwapStations}
+          onSearch={() => void runRouteSearch({ manual: true })}
           pace={state.pace}
           onChangePace={handleChangePace}
           trackedConnections={state.trackedConnections}
           onToggleTrackPair={handleToggleTrackPair}
           onNavigate={handleNavigate}
           telemetry={liveTelemetry}
+          activeCorridor={activeCorridor}
+          routesError={routesError}
           isLoadingRoutes={isLoadingRoutes}
           dataSource={dataSource}
         />
@@ -450,6 +553,8 @@ export default function App() {
         <AlternativesView
           alternatives={liveAlternatives}
           selectedFallbackId={state.selectedFallbackId}
+          selectedPair={activeSelectedPair}
+          corridorLabel={`${activeCorridor.start} → ${activeCorridor.end}`}
           pace={state.pace}
           onSelectFallback={handleSelectFallback}
         />

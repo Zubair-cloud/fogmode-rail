@@ -243,28 +243,42 @@ export function searchStations(query: string, limit = 25): StationOption[] {
   return scored.slice(0, limit).map((item) => item.station);
 }
 
-export function extractStationCode(value: string, fallback: string): string {
+export function resolveStationCode(value: string): string | null {
   const trimmed = value.trim();
-  if (!trimmed) return fallback;
+  if (!trimmed) return null;
 
   // Format: "CODE · Station Name"
   if (trimmed.includes('·')) {
     const codePart = trimmed.split('·')[0]?.trim().toUpperCase();
     if (codePart && STATION_BY_CODE.has(codePart)) return codePart;
-    if (codePart && codePart.length <= 5) return codePart;
+    if (codePart && codePart.length >= 2 && codePart.length <= 5 && /^[A-Z0-9-]+$/.test(codePart)) {
+      return codePart;
+    }
+    return null;
   }
 
   const upper = trimmed.toUpperCase();
   if (STATION_BY_CODE.has(upper)) return upper;
 
-  // Allow typing a city/station name without picking from dropdown
+  // Match exact station name only (avoid bogus fallback during partial typing)
   const exactName = ALL_STATIONS.find((s) => s.name.toUpperCase() === upper);
   if (exactName) return exactName.code;
+
+  return null;
+}
+
+export function extractStationCode(value: string, fallback: string): string {
+  const resolved = resolveStationCode(value);
+  if (resolved) return resolved;
+
+  const trimmed = value.trim();
+  if (!trimmed) return fallback;
+  const upper = trimmed.toUpperCase();
 
   const prefixMatch = ALL_STATIONS.find((s) => s.name.toUpperCase().startsWith(upper));
   if (prefixMatch && upper.length >= 3) return prefixMatch.code;
 
-  if (upper.length <= 5 && /^[A-Z0-9-]+$/.test(upper)) return upper;
+  if (upper.length >= 2 && upper.length <= 5 && /^[A-Z0-9-]+$/.test(upper)) return upper;
   return fallback;
 }
 

@@ -1,6 +1,7 @@
 import type {
   AlternativePair,
   CorridorStationTelemetry,
+  DirectTrainOption,
   PaceMinutes,
   RiskEvaluation,
   TrainPair,
@@ -17,12 +18,15 @@ export interface RoutesApiResponse {
   start: string;
   end: string;
   junctionFilter: string;
+  junctionsChecked?: string[];
+  directTrains?: DirectTrainOption[];
   pairs: TrainPair[];
   alternatives: AlternativePair[];
   telemetry: CorridorStationTelemetry[];
   counts: {
     startTrains: number;
     endTrains: number;
+    directTrains?: number;
     pairsReturned: number;
     alternativesReturned: number;
   };
