@@ -12,6 +12,11 @@ REGION = os.environ.get("AWS_REGION", "ap-south-1")
 SCHEDULES_TABLE = os.environ.get("SCHEDULES_TABLE", "FogModeSchedules")
 ALERTS_TABLE = os.environ.get("ALERTS_TABLE", "FogModeAlerts")
 SNS_TOPIC_ARN = os.environ.get("SNS_TOPIC_ARN", "")
+ALLOWED_ORIGINS = [
+    o.strip().rstrip("/")
+    for o in os.environ.get("ALLOWED_ORIGINS", "https://fog-mode.netlify.app").split(",")
+    if o.strip()
+]
 
 dynamodb = boto3.resource("dynamodb", region_name=REGION)
 schedules_table = dynamodb.Table(SCHEDULES_TABLE)
@@ -49,16 +54,27 @@ def _json_default(obj):
     return str(obj)
 
 
-def _response(status_code, payload):
+def _extract_origin(event):
+    headers = event.get("headers") or {}
+    for k, v in headers.items():
+        if str(k).lower() == "origin" and v:
+            return str(v).strip().rstrip("/")
+    return ""
+
+
+def _response(status_code, payload, origin=None):
+    headers = {
+        "Content-Type": "application/json",
+        "Vary": "Origin",
+    }
+    if origin and origin in ALLOWED_ORIGINS:
+        headers["Access-Control-Allow-Origin"] = origin
+        headers["Access-Control-Allow-Methods"] = "GET,POST,OPTIONS"
+        headers["Access-Control-Allow-Headers"] = "content-type"
     return {
         "statusCode": status_code,
-        "headers": {
-            "Content-Type": "application/json",
-            "Access-Control-Allow-Origin": "*",
-            "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
-            "Access-Control-Allow-Headers": "content-type",
-        },
-        "body": json.dumps(payload, default=_json_default),
+        "headers": headers,
+        "body": "" if status_code == 204 else json.dumps(payload, default=_json_default),
     }
 
 
@@ -259,7 +275,7 @@ def _estimate_fog_delay(visibility_meters, idx=0):
     return base + (idx * 6) % 18
 
 
-def _handle_routes(params):
+def _handle_routes(params, origin=None):
     start = _resolve_station_code(params.get("start") or "NDLS")
     end = _resolve_station_code(params.get("end") or "BSB")
     junction_raw = (params.get("junction") or "").strip().upper()
@@ -418,7 +434,7 @@ def _handle_routes(params):
         },
         "dataSource": "dynamodb-live",
         "generatedAt": datetime.now(timezone.utc).isoformat(),
-    })
+    }, origin=origin)
 
 
 def _record_and_dispatch_alert(trip_id, title, junction_code, evaluation, visibility, delay, dispatch_sns):
@@ -473,7 +489,7 @@ def _record_and_dispatch_alert(trip_id, title, junction_code, evaluation, visibi
     return alert_item, sns_message_id, sns_note
 
 
-def _handle_risk_or_simulate(body, is_simulate=False):
+def _handle_risk_or_simulate(body, is_simulate=False, origin=None):
     junction_code = str(body.get("junctionCode") or "CNB").strip().upper()
     pair_id = str(body.get("pairId") or f"custom-{junction_code}").strip()
     pair_title = str(body.get("pairTitle") or pair_id).strip()
@@ -537,7 +553,7 @@ def _handle_risk_or_simulate(body, is_simulate=False):
         "snsMessageId": sns_message_id,
         "snsNote": sns_note,
         "alert": alert_item,
-    })
+    }, origin=origin)
 
 
 def lambda_handler(event, context):
@@ -545,9 +561,10 @@ def lambda_handler(event, context):
     method = (http_ctx.get("method") or event.get("httpMethod") or "GET").upper()
     path = (event.get("rawPath") or event.get("path") or "/").rstrip("/") or "/"
     params = event.get("queryStringParameters") or {}
+    origin = _extract_origin(event)
 
     if method == "OPTIONS":
-        return _response(204, {})
+        return _response(204, {}, origin=origin)
 
     if path == "/" and method == "GET":
         return _response(200, {
@@ -556,10 +573,10 @@ def lambda_handler(event, context):
             "region": REGION,
             "stationsLoaded": len(STATIONS_LOOKUP),
             "routes": ["GET /", "GET /routes", "POST /risk", "POST /simulate"],
-        })
+        }, origin=origin)
 
     if path == "/routes" and method == "GET":
-        return _handle_routes(params)
+        return _handle_routes(params, origin=origin)
 
     if path in ("/risk", "/simulate") and method == "POST":
         raw_body = event.get("body") or "{}"
@@ -569,7 +586,7 @@ def lambda_handler(event, context):
         try:
             body = json.loads(raw_body) if isinstance(raw_body, str) else raw_body
         except json.JSONDecodeError:
-            return _response(400, {"error": "Invalid JSON body"})
-        return _handle_risk_or_simulate(body, is_simulate=(path == "/simulate"))
+            return _response(400, {"error": "Invalid JSON body"}, origin=origin)
+        return _handle_risk_or_simulate(body, is_simulate=(path == "/simulate"), origin=origin)
 
-    return _response(404, {"message": f"Route not found: {method} {path}"})
+    return _response(404, {"message": f"Route not found: {method} {path}"}, origin=origin)
