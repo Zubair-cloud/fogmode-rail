@@ -330,7 +330,7 @@ export function SimulatorView({
             <div className="flex flex-col gap-0.5">
               <span className="text-sm font-semibold text-on-surface">Patchy GPS Data Gap</span>
               <span className="text-xs text-on-surface-muted">
-                Simulate stale update (28 mins ago)
+                Simulate stale update (28 mins ago) · -6m buffer penalty
               </span>
             </div>
             <input
