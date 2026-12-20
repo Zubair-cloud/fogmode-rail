@@ -9,9 +9,9 @@ interface StatusBadgeProps {
 }
 
 const STYLES: Record<RiskLevel, string> = {
-  safe: 'bg-safe/10 border-safe/25 text-safe',
-  caution: 'bg-caution/10 border-caution/25 text-caution',
-  danger: 'bg-danger/10 border-danger/25 text-danger',
+  safe: 'nb-badge nb-badge-safe bg-safe/10 border-safe/25 text-safe',
+  caution: 'nb-badge nb-badge-caution bg-caution/10 border-caution/25 text-caution',
+  danger: 'nb-badge nb-badge-danger bg-danger/10 border-danger/25 text-danger',
 };
 
 export function StatusBadge({ level, label, showIcon = false, className = '' }: StatusBadgeProps) {

@@ -19,12 +19,12 @@
   --color-outline: #E2E8F0;
   --color-outline-bright: #CBD5E1;
 
-  --font-display: "Plus Jakarta Sans", sans-serif;
-  --font-headline: "Plus Jakarta Sans", sans-serif;
-  --font-title: "Plus Jakarta Sans", sans-serif;
-  --font-body: "Instrument Sans", sans-serif;
-  --font-label: "Instrument Sans", sans-serif;
-  --font-mono: "Spline Sans Mono", monospace;
+  --font-display: "Space Grotesk", sans-serif;
+  --font-headline: "Space Grotesk", sans-serif;
+  --font-title: "Space Grotesk", sans-serif;
+  --font-body: "DM Sans", sans-serif;
+  --font-label: "DM Sans", sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
 
   --radius-sm: 6px;
   --radius-DEFAULT: 8px;
@@ -57,6 +57,98 @@
   --color-outline-bright: #334155;
 }
 
+/* ==========================================================================
+   Neo Soft Brutalism Themes (inspired by ekmas/neobrutalism-components)
+   Soft warm surfaces, signature #88AAEE periwinkle main accent, crisp ink
+   borders, tactile offset hard shadows, and physical press interactions.
+   ========================================================================== */
+
+:root[data-theme="neo-soft"] {
+  color-scheme: light;
+  --color-surface: #F5EFE4;
+  --color-surface-container-low: #EDE4D4;
+  --color-surface-container: #FFFDF8;
+  --color-surface-container-high: #E2D6C1;
+  --color-on-surface: #1E2028;
+  --color-on-surface-muted: #4D5161;
+  --color-primary: #2E52B5;
+  --color-on-primary: #14161D;
+  --color-safe: #0F6E50;
+  --color-on-safe: #0C2E22;
+  --color-caution: #8A4B08;
+  --color-on-caution: #3A1F03;
+  --color-danger: #B42323;
+  --color-on-danger: #3D0A0A;
+  --color-outline: #C8BDA8;
+  --color-outline-bright: #232530;
+
+  /* Expressive soft-brutalist display typography */
+  --font-display: "Bricolage Grotesque", sans-serif;
+  --font-headline: "Bricolage Grotesque", sans-serif;
+  --font-title: "Bricolage Grotesque", sans-serif;
+
+  /* ekmas/neobrutalism-components core structural tokens (softened) */
+  --nb-main: #88AAEE;
+  --nb-main-soft: #DCE6FB;
+  --nb-mtext: #161820;
+  --nb-border: #232530;
+  --nb-dot: rgba(35, 37, 48, 0.085);
+  --nb-box-shadow-x: 3px;
+  --nb-box-shadow-y: 3px;
+  --nb-shadow: var(--nb-box-shadow-x) var(--nb-box-shadow-y) 0px 0px var(--nb-border);
+  --nb-shadow-sm: 2px 2px 0px 0px var(--nb-border);
+  --nb-shadow-lg: 4px 4px 0px 0px var(--nb-border);
+  --nb-safe-bg: #C7EEDB;
+  --nb-safe-fg: #0D4734;
+  --nb-caution-bg: #FDE4A8;
+  --nb-caution-fg: #5D3305;
+  --nb-danger-bg: #FCCACA;
+  --nb-danger-fg: #6E1515;
+}
+
+:root[data-theme="neo-dark"] {
+  color-scheme: dark;
+  --color-surface: #252834;
+  --color-surface-container-low: #1D202B;
+  --color-surface-container: #2E3241;
+  --color-surface-container-high: #3A3F52;
+  --color-on-surface: #EEF0F6;
+  --color-on-surface-muted: #A9B1C6;
+  --color-primary: #88AAEE;
+  --color-on-primary: #14161D;
+  --color-safe: #6EE7B7;
+  --color-on-safe: #06281C;
+  --color-caution: #FCD34D;
+  --color-on-caution: #3B1E02;
+  --color-danger: #FCA5A5;
+  --color-on-danger: #420B0B;
+  --color-outline: #434960;
+  --color-outline-bright: #0F1117;
+
+  /* Expressive soft-brutalist display typography */
+  --font-display: "Bricolage Grotesque", sans-serif;
+  --font-headline: "Bricolage Grotesque", sans-serif;
+  --font-title: "Bricolage Grotesque", sans-serif;
+
+  /* ekmas/neobrutalism-components dark structural tokens */
+  --nb-main: #88AAEE;
+  --nb-main-soft: rgba(136, 170, 238, 0.2);
+  --nb-mtext: #12141B;
+  --nb-border: #0E1016;
+  --nb-dot: rgba(238, 240, 246, 0.06);
+  --nb-box-shadow-x: 3px;
+  --nb-box-shadow-y: 3px;
+  --nb-shadow: var(--nb-box-shadow-x) var(--nb-box-shadow-y) 0px 0px var(--nb-border);
+  --nb-shadow-sm: 2px 2px 0px 0px var(--nb-border);
+  --nb-shadow-lg: 4px 4px 0px 0px var(--nb-border);
+  --nb-safe-bg: #174436;
+  --nb-safe-fg: #9AF0C9;
+  --nb-caution-bg: #4C3612;
+  --nb-caution-fg: #FDE08B;
+  --nb-danger-bg: #512026;
+  --nb-danger-fg: #FFC1C1;
+}
+
 @layer base {
   html,
   body {
@@ -75,9 +167,220 @@
   .dark .shadow-card {
     box-shadow: 0 1px 2px rgba(2, 6, 23, 0.45);
   }
+
+  .font-mono {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "zero" 1;
+  }
 }
 
-/* Custom range slider styling matching primary accent in both themes */
+/* Neo Soft Brutalism subtle dot-grid backdrop */
+:root[data-theme^="neo-"] body,
+:root[data-theme^="neo-"] .nb-shell {
+  background-color: var(--color-surface);
+  background-image: radial-gradient(var(--nb-dot) 1.25px, transparent 1.25px);
+  background-size: 22px 22px;
+}
+
+/* Header & Mobile bottom nav framing */
+:root[data-theme^="neo-"] .nb-header {
+  background-color: var(--color-surface-container);
+  border-bottom: 2px solid var(--nb-border);
+  box-shadow: 0 3px 0 0 var(--nb-border);
+}
+
+:root[data-theme^="neo-"] .nb-mobile-header {
+  background-color: var(--color-surface-container);
+  border-bottom: 2px solid var(--nb-border);
+  box-shadow: 0 2px 0 0 var(--nb-border);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+:root[data-theme^="neo-"] .nb-mobile-nav {
+  background-color: var(--color-surface-container);
+  border-top: 2px solid var(--nb-border);
+  box-shadow: 0 -2px 0 0 var(--nb-border);
+}
+
+/* Brand mark tile */
+:root[data-theme^="neo-"] .nb-brand-tile {
+  background-color: var(--nb-main) !important;
+  color: var(--nb-mtext) !important;
+  border: 2px solid var(--nb-border);
+  box-shadow: var(--nb-shadow-sm);
+  border-radius: 10px;
+}
+
+/* Cards & raised panels */
+:root[data-theme^="neo-"] .nb-card {
+  background-color: var(--color-surface-container);
+  border: 2px solid var(--nb-border) !important;
+  box-shadow: var(--nb-shadow) !important;
+  border-radius: 12px;
+}
+
+@media (min-width: 768px) {
+  :root[data-theme^="neo-"] .nb-card-md {
+    background-color: var(--color-surface-container);
+    border: 2px solid var(--nb-border) !important;
+    box-shadow: var(--nb-shadow) !important;
+    border-radius: 12px;
+  }
+}
+
+/* Static bordered list box (e.g., alerts & tracked lists) */
+:root[data-theme^="neo-"] .nb-list-box {
+  border: 1.5px solid var(--nb-border) !important;
+  border-radius: 10px;
+  box-shadow: var(--nb-shadow-sm);
+}
+
+/* Interactive sub-cards (pairs, alternatives) */
+:root[data-theme^="neo-"] .nb-subcard {
+  border: 1.5px solid var(--nb-border) !important;
+  border-radius: 10px;
+  box-shadow: var(--nb-shadow-sm);
+  transition: transform 120ms ease-out, box-shadow 120ms ease-out, background-color 120ms ease-out;
+}
+
+:root[data-theme^="neo-"] .nb-subcard:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0px 0px var(--nb-border);
+}
+
+:root[data-theme^="neo-"] .nb-subcard-active {
+  background-color: var(--nb-main-soft) !important;
+  border: 2px solid var(--nb-border) !important;
+  box-shadow: var(--nb-shadow) !important;
+  --tw-ring-shadow: 0 0 #0000 !important;
+}
+
+:root[data-theme^="neo-"] .nb-subcard-safe {
+  background-color: var(--nb-safe-bg) !important;
+  border: 2px solid var(--nb-border) !important;
+  box-shadow: var(--nb-shadow) !important;
+  --tw-ring-shadow: 0 0 #0000 !important;
+}
+
+/* Primary action buttons (tactile push-down feel from ekmas/neobrutalism-components) */
+:root[data-theme^="neo-"] .nb-btn-primary {
+  background-color: var(--nb-main) !important;
+  color: var(--nb-mtext) !important;
+  border: 2px solid var(--nb-border) !important;
+  box-shadow: var(--nb-shadow);
+  font-weight: 700;
+  transition: transform 120ms ease-out, box-shadow 120ms ease-out, filter 120ms ease-out;
+}
+
+:root[data-theme^="neo-"] .nb-btn-primary:hover:not(:disabled) {
+  transform: translate(1px, 1px);
+  box-shadow: 2px 2px 0px 0px var(--nb-border);
+  filter: brightness(1.03);
+}
+
+:root[data-theme^="neo-"] .nb-btn-primary:active:not(:disabled) {
+  transform: translate(3px, 3px) scale(1);
+  box-shadow: 0px 0px 0px 0px var(--nb-border);
+}
+
+/* Neutral / secondary tactile buttons & active nav pills */
+:root[data-theme^="neo-"] .nb-btn-neutral {
+  background-color: var(--color-surface-container-low);
+  color: var(--color-on-surface);
+  border: 1.5px solid var(--nb-border) !important;
+  box-shadow: var(--nb-shadow-sm);
+  transition: transform 120ms ease-out, box-shadow 120ms ease-out, background-color 120ms ease-out;
+}
+
+:root[data-theme^="neo-"] .nb-btn-neutral:hover {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0px 0px var(--nb-border);
+}
+
+:root[data-theme^="neo-"] .nb-btn-neutral:active {
+  transform: translate(2px, 2px);
+  box-shadow: 0px 0px 0px 0px var(--nb-border);
+}
+
+:root[data-theme^="neo-"] .nb-nav-active {
+  background-color: var(--nb-main) !important;
+  color: var(--nb-mtext) !important;
+  border: 1.5px solid var(--nb-border);
+  box-shadow: var(--nb-shadow-sm);
+  font-weight: 700;
+}
+
+:root[data-theme^="neo-"] .nb-tab-active {
+  background-color: var(--nb-main) !important;
+  color: var(--nb-mtext) !important;
+  border: 1.5px solid var(--nb-border);
+  box-shadow: var(--nb-shadow-sm);
+  font-weight: 700;
+}
+
+:root[data-theme^="neo-"] .nb-tablist {
+  border: 1.5px solid var(--nb-border) !important;
+  background-color: var(--color-surface-container-low);
+}
+
+/* Selected fallback button */
+:root[data-theme^="neo-"] .nb-btn-safe {
+  background-color: var(--nb-safe-bg) !important;
+  color: var(--nb-safe-fg) !important;
+  border: 2px solid var(--nb-border) !important;
+  box-shadow: var(--nb-shadow-sm);
+  font-weight: 700;
+}
+
+/* Status & telemetry stamp badges */
+:root[data-theme^="neo-"] .nb-badge {
+  border: 1.5px solid var(--nb-border) !important;
+  box-shadow: 1.5px 1.5px 0px 0px var(--nb-border);
+  font-weight: 700;
+}
+
+:root[data-theme^="neo-"] .nb-badge-safe {
+  background-color: var(--nb-safe-bg) !important;
+  color: var(--nb-safe-fg) !important;
+}
+
+:root[data-theme^="neo-"] .nb-badge-caution {
+  background-color: var(--nb-caution-bg) !important;
+  color: var(--nb-caution-fg) !important;
+}
+
+:root[data-theme^="neo-"] .nb-badge-danger {
+  background-color: var(--nb-danger-bg) !important;
+  color: var(--nb-danger-fg) !important;
+}
+
+/* Inputs & popovers */
+:root[data-theme^="neo-"] .nb-input {
+  border: 1.5px solid var(--nb-border) !important;
+  background-color: var(--color-surface-container-low);
+  border-radius: 8px;
+}
+
+:root[data-theme^="neo-"] .nb-input:focus {
+  background-color: var(--color-surface-container);
+  box-shadow: var(--nb-shadow-sm);
+  --tw-ring-shadow: 0 0 #0000 !important;
+}
+
+:root[data-theme^="neo-"] .nb-popover {
+  border: 2px solid var(--nb-border) !important;
+  box-shadow: var(--nb-shadow-lg) !important;
+  border-radius: 12px;
+}
+
+/* Progress track in Neo Soft Brutalism */
+:root[data-theme^="neo-"] .nb-progress-track {
+  border: 1.5px solid var(--nb-border);
+  height: 10px;
+}
+
+/* Custom range slider styling matching primary accent in all themes */
 input[type="range"].fog-slider {
   -webkit-appearance: none;
   appearance: none;
@@ -85,6 +388,11 @@ input[type="range"].fog-slider {
   border-radius: 9999px;
   background: var(--color-surface-container-high);
   outline: none;
+}
+
+:root[data-theme^="neo-"] input[type="range"].fog-slider {
+  height: 10px;
+  border: 1.5px solid var(--nb-border);
 }
 
 input[type="range"].fog-slider::-webkit-slider-thumb {
@@ -105,6 +413,14 @@ input[type="range"].fog-slider::-webkit-slider-thumb {
   box-shadow: 0 1px 4px rgba(2, 6, 23, 0.6);
 }
 
+:root[data-theme^="neo-"] input[type="range"].fog-slider::-webkit-slider-thumb {
+  width: 20px;
+  height: 20px;
+  background: var(--nb-main);
+  border: 2px solid var(--nb-border);
+  box-shadow: 2px 2px 0px 0px var(--nb-border);
+}
+
 input[type="range"].fog-slider::-webkit-slider-thumb:hover {
   transform: scale(1.1);
 }
@@ -121,6 +437,14 @@ input[type="range"].fog-slider::-moz-range-thumb {
 
 .dark input[type="range"].fog-slider::-moz-range-thumb {
   border-color: var(--color-surface-container);
+}
+
+:root[data-theme^="neo-"] input[type="range"].fog-slider::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  background: var(--nb-main);
+  border: 2px solid var(--nb-border);
+  box-shadow: 2px 2px 0px 0px var(--nb-border);
 }
 
 @media (prefers-reduced-motion: reduce) {

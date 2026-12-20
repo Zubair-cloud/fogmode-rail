@@ -120,7 +120,7 @@ export function HomeView({
         {/* CONNECTION SAFETY SUMMARY */}
         <section
           aria-label="Connection Safety Summary"
-          className="bg-surface-container border border-outline rounded-lg p-5 shadow-card flex flex-col gap-3"
+          className="nb-card bg-surface-container border border-outline rounded-lg p-5 shadow-card flex flex-col gap-3"
         >
           {selectedPair && evaluation ? (
             <>
@@ -133,7 +133,7 @@ export function HomeView({
                 </span>
               </div>
 
-              <div className="w-full h-1.5 rounded-full bg-surface-container-low overflow-hidden">
+              <div className="nb-progress-track w-full h-1.5 rounded-full bg-surface-container-low overflow-hidden">
                 <div
                   className={`h-full rounded-full transition-all duration-150 ease-out ${getRiskBarColor(evaluation.level)}`}
                   style={{ width: `${evaluation.score}%` }}
@@ -237,7 +237,7 @@ export function HomeView({
             onSearch();
           }}
           aria-label="Route Search"
-          className="bg-surface-container border border-outline rounded-lg p-5 shadow-card flex flex-col gap-4"
+          className="nb-card bg-surface-container border border-outline rounded-lg p-5 shadow-card flex flex-col gap-4"
         >
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-headline text-[18px] leading-6 tracking-[-0.01em] font-bold text-on-surface">
@@ -247,7 +247,7 @@ export function HomeView({
               type="button"
               aria-label="Swap start and end stations"
               onClick={onSwapStations}
-              className="inline-flex items-center justify-center w-9 h-9 rounded-DEFAULT bg-surface-container-low border border-outline text-on-surface-muted hover:text-primary hover:border-primary/40 active:scale-[0.97] transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+              className="nb-btn-neutral inline-flex items-center justify-center w-9 h-9 rounded-DEFAULT bg-surface-container-low border border-outline text-on-surface-muted hover:text-primary hover:border-primary/40 active:scale-[0.97] transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
             >
               <ArrowsDownUp weight="bold" className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -324,7 +324,7 @@ export function HomeView({
                   onChange={(e) => {
                     if (e.target.value) onChangeTravelDate(e.target.value);
                   }}
-                  className="w-full pl-8 pr-2 py-2 rounded-DEFAULT bg-surface-container-low border border-outline-bright text-on-surface text-xs font-normal focus:bg-surface-container focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-colors"
+                  className="nb-input w-full pl-8 pr-2 py-2 rounded-DEFAULT bg-surface-container-low border border-outline-bright text-on-surface text-xs font-normal focus:bg-surface-container focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-colors"
                 />
               </div>
               <span className="text-[11px] text-on-surface-muted">
@@ -343,7 +343,7 @@ export function HomeView({
             <div
               role="tablist"
               aria-label="Transfer pace"
-              className="grid grid-cols-3 gap-1 p-1 rounded-DEFAULT bg-surface-container-low border border-outline"
+              className="nb-tablist grid grid-cols-3 gap-1 p-1 rounded-DEFAULT bg-surface-container-low border border-outline"
             >
               {PACE_OPTIONS.map((option) => {
                 const isActive = pace === option.minutes;
@@ -356,7 +356,7 @@ export function HomeView({
                     onClick={() => onChangePace(option.minutes)}
                     className={`py-2 px-2 rounded-sm text-xs font-semibold leading-none tracking-[0.02em] transition-colors duration-150 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 ${
                       isActive
-                        ? 'bg-primary dark:bg-blue-600 text-on-primary dark:text-white'
+                        ? 'nb-tab-active bg-primary dark:bg-blue-600 text-on-primary dark:text-white'
                         : 'text-on-surface-muted hover:text-on-surface'
                     }`}
                   >
@@ -370,7 +370,7 @@ export function HomeView({
           <button
             type="submit"
             disabled={isLoadingRoutes}
-            className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-primary dark:bg-blue-600 text-on-primary dark:text-white text-sm font-semibold leading-[18px] tracking-[0.01em] hover:opacity-95 active:scale-[0.98] disabled:opacity-60 disabled:cursor-wait transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+            className="nb-btn-primary w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-primary dark:bg-blue-600 text-on-primary dark:text-white text-sm font-semibold leading-[18px] tracking-[0.01em] hover:opacity-95 active:scale-[0.98] disabled:opacity-60 disabled:cursor-wait transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
           >
             <MagnifyingGlass weight="bold" className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>{isLoadingRoutes ? 'Searching AWS...' : 'Find Connections'}</span>
@@ -382,7 +382,7 @@ export function HomeView({
       <div className="md:col-span-7 flex flex-col gap-4 md:gap-6">
         <section
           aria-label="Connecting Train Pairs"
-          className="md:bg-surface-container md:border md:border-outline md:rounded-lg md:p-5 md:shadow-card flex flex-col gap-3 md:gap-4"
+          className="nb-card-md md:bg-surface-container md:border md:border-outline md:rounded-lg md:p-5 md:shadow-card flex flex-col gap-3 md:gap-4"
         >
           <div className="flex items-center justify-between gap-3">
             <div>
@@ -487,8 +487,8 @@ export function HomeView({
                     aria-pressed={isSelected}
                     className={`w-full text-left p-4 rounded-lg md:rounded-DEFAULT transition-colors duration-150 cursor-pointer flex flex-col gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 ${
                       isSelected
-                        ? 'bg-surface-container md:bg-surface border border-primary ring-1 ring-primary/20 shadow-card md:shadow-none'
-                        : 'bg-surface-container md:bg-surface border border-outline hover:border-outline-bright shadow-card md:shadow-none'
+                        ? 'nb-subcard nb-subcard-active bg-surface-container md:bg-surface border border-primary ring-1 ring-primary/20 shadow-card md:shadow-none'
+                        : 'nb-subcard bg-surface-container md:bg-surface border border-outline hover:border-outline-bright shadow-card md:shadow-none'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-3 w-full">
@@ -534,7 +534,7 @@ export function HomeView({
         {telemetryItems.length > 0 && (
           <section
             aria-label="Corridor Visibility Telemetry"
-            className="bg-surface-container border border-outline rounded-lg p-4 shadow-card grid grid-cols-1 sm:grid-cols-3 gap-4"
+            className="nb-card bg-surface-container border border-outline rounded-lg p-4 shadow-card grid grid-cols-1 sm:grid-cols-3 gap-4"
           >
             {telemetryItems.map((station) => (
               <div key={station.code} className="flex flex-col gap-1">

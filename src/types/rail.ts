@@ -1,5 +1,7 @@
 export type AppRoute = 'home' | 'simulate' | 'alternatives' | 'alerts';
 
+export type ThemeId = 'light' | 'dark' | 'neo-soft' | 'neo-dark';
+
 export type RiskLevel = 'safe' | 'caution' | 'danger';
 
 export type PaceMinutes = 5 | 10 | 18;

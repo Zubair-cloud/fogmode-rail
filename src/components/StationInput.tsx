@@ -108,7 +108,7 @@ export function StationInput({
               setIsTyping(false);
             }
           }}
-          className={`w-full ${icon ? 'pl-8 pr-2' : 'px-3'} py-2 rounded-DEFAULT bg-surface-container-low border border-outline-bright text-on-surface text-xs font-normal focus:bg-surface-container focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-colors`}
+          className={`nb-input w-full ${icon ? 'pl-8 pr-2' : 'px-3'} py-2 rounded-DEFAULT bg-surface-container-low border border-outline-bright text-on-surface text-xs font-normal focus:bg-surface-container focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-colors`}
         />
       </div>
 
@@ -116,7 +116,7 @@ export function StationInput({
         <ul
           id={listboxId}
           role="listbox"
-          className="absolute left-0 right-0 top-full mt-1 z-30 max-h-56 overflow-y-auto rounded-DEFAULT bg-surface-container border border-outline-bright shadow-lg py-1"
+          className="nb-popover absolute left-0 right-0 top-full mt-1 z-30 max-h-56 overflow-y-auto rounded-DEFAULT bg-surface-container border border-outline-bright shadow-lg py-1"
         >
           {suggestions.length === 0 ? (
             <li className="px-3 py-2 text-xs text-on-surface-muted">

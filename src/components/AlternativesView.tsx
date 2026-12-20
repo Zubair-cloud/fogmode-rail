@@ -52,7 +52,7 @@ export function AlternativesView({
 
         <section
           aria-label="Fallback Criteria"
-          className="hidden md:flex bg-surface-container border border-outline rounded-lg p-5 shadow-card flex-col gap-3"
+          className="nb-card hidden md:flex bg-surface-container border border-outline rounded-lg p-5 shadow-card flex-col gap-3"
         >
           <h3 className="font-title text-[16px] leading-[22px] font-semibold text-on-surface">
             Selection Criteria
@@ -87,7 +87,7 @@ export function AlternativesView({
       <div className="md:col-span-8 flex flex-col gap-3">
         <section
           aria-label="Alternative Connecting Pairs"
-          className="md:bg-surface-container md:border md:border-outline md:rounded-lg md:p-5 md:shadow-card flex flex-col gap-3 md:gap-4"
+          className="nb-card-md md:bg-surface-container md:border md:border-outline md:rounded-lg md:p-5 md:shadow-card flex flex-col gap-3 md:gap-4"
         >
           <div className="flex items-center justify-between gap-3">
             <div>
@@ -115,8 +115,8 @@ export function AlternativesView({
                   key={alt.id}
                   className={`p-4 rounded-lg md:rounded-DEFAULT border flex flex-col gap-3 transition-colors duration-150 ${
                     isSelected
-                      ? 'bg-surface-container md:bg-surface border-safe/40 ring-1 ring-safe/15 shadow-card md:shadow-none'
-                      : 'bg-surface-container md:bg-surface border-outline shadow-card md:shadow-none'
+                      ? 'nb-subcard nb-subcard-safe bg-surface-container md:bg-surface border-safe/40 ring-1 ring-safe/15 shadow-card md:shadow-none'
+                      : 'nb-subcard bg-surface-container md:bg-surface border-outline shadow-card md:shadow-none'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -124,10 +124,10 @@ export function AlternativesView({
                       {alt.title}
                     </h3>
                     <span
-                      className={`px-2 py-1 rounded-full border font-mono text-xs font-medium tabular-nums shrink-0 ${
+                      className={`nb-badge px-2 py-1 rounded-full border font-mono text-xs font-medium tabular-nums shrink-0 ${
                         isSafe
-                          ? 'bg-safe/10 border-safe/25 text-safe'
-                          : 'bg-caution/10 border-caution/25 text-caution'
+                          ? 'nb-badge-safe bg-safe/10 border-safe/25 text-safe'
+                          : 'nb-badge-caution bg-caution/10 border-caution/25 text-caution'
                       }`}
                     >
                       {Math.max(55, Math.min(98, alt.baseScore + (10 - pace)))}%
@@ -155,10 +155,10 @@ export function AlternativesView({
                       onClick={() => onSelectFallback(alt)}
                       className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-semibold leading-none tracking-[0.03em] transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 ${
                         isSelected
-                          ? 'bg-safe text-on-safe'
+                          ? 'nb-btn-safe bg-safe text-on-safe'
                           : isPrimaryAction
-                            ? 'bg-primary dark:bg-blue-600 text-on-primary dark:text-white hover:opacity-95'
-                            : 'bg-surface-container-low border border-outline-bright text-on-surface hover:border-primary hover:text-primary'
+                            ? 'nb-btn-primary bg-primary dark:bg-blue-600 text-on-primary dark:text-white hover:opacity-95'
+                            : 'nb-btn-neutral bg-surface-container-low border border-outline-bright text-on-surface hover:border-primary hover:text-primary'
                       }`}
                     >
                       {isSelected && <Check weight="bold" className="w-3.5 h-3.5" aria-hidden="true" />}

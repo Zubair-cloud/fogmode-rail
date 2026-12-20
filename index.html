@@ -11,11 +11,15 @@
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&family=Spline+Sans+Mono:wght@500;600&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=JetBrains+Mono:wght@500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
     <script>
       (function () {
         try {
-          if (localStorage.getItem('fogmode_rail_theme') === 'dark') {
+          var saved = localStorage.getItem('fogmode_rail_theme') || 'light';
+          var valid = ['light', 'dark', 'neo-soft', 'neo-dark'];
+          var theme = valid.indexOf(saved) !== -1 ? saved : 'light';
+          document.documentElement.dataset.theme = theme;
+          if (theme === 'dark' || theme === 'neo-dark') {
             document.documentElement.classList.add('dark');
           }
         } catch (e) {}

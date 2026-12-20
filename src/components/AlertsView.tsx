@@ -71,7 +71,7 @@ export function AlertsView({
       <div className="md:col-span-5 flex flex-col gap-4 md:gap-6">
         <section
           aria-label="Tracked Trips"
-          className="md:bg-surface-container md:border md:border-outline md:rounded-lg md:p-5 md:shadow-card flex flex-col gap-3 md:gap-4"
+          className="nb-card-md md:bg-surface-container md:border md:border-outline md:rounded-lg md:p-5 md:shadow-card flex flex-col gap-3 md:gap-4"
         >
           <div className="flex items-center justify-between gap-3">
             <h2 className="font-headline text-[18px] leading-6 tracking-[-0.01em] font-bold text-on-surface">
@@ -90,7 +90,7 @@ export function AlertsView({
               </p>
             </div>
           ) : (
-            <div className="bg-surface-container md:bg-transparent border border-outline rounded-lg md:rounded-DEFAULT divide-y divide-outline shadow-card md:shadow-none">
+            <div className="nb-list-box bg-surface-container md:bg-transparent border border-outline rounded-lg md:rounded-DEFAULT divide-y divide-outline shadow-card md:shadow-none">
               {trackedConnections.map((item) => {
                 const liveLevel = getRiskLevelFromBuffer(item.rawBuffer, pace);
                 const shortLabel =
@@ -148,7 +148,7 @@ export function AlertsView({
 
         <section
           aria-label="Notification Pipeline"
-          className="hidden md:flex bg-surface-container border border-outline rounded-lg p-5 shadow-card flex-col gap-3"
+          className="nb-card hidden md:flex bg-surface-container border border-outline rounded-lg p-5 shadow-card flex-col gap-3"
         >
           <h3 className="font-title text-[16px] leading-[22px] font-semibold text-on-surface">
             AWS Alert Pipeline
@@ -176,7 +176,7 @@ export function AlertsView({
       <div className="md:col-span-7 flex flex-col gap-3">
         <section
           aria-label="Triggered Risk Alerts"
-          className="md:bg-surface-container md:border md:border-outline md:rounded-lg md:p-5 md:shadow-card flex flex-col gap-3 md:gap-4"
+          className="nb-card-md md:bg-surface-container md:border md:border-outline md:rounded-lg md:p-5 md:shadow-card flex flex-col gap-3 md:gap-4"
         >
           <div className="flex items-center justify-between gap-3">
             <div>
@@ -244,7 +244,7 @@ export function AlertsView({
               </p>
             </div>
           ) : (
-            <div className="bg-surface-container md:bg-transparent border border-outline rounded-lg md:rounded-DEFAULT divide-y divide-outline shadow-card md:shadow-none">
+            <div className="nb-list-box bg-surface-container md:bg-transparent border border-outline rounded-lg md:rounded-DEFAULT divide-y divide-outline shadow-card md:shadow-none">
               {filteredHistory.map((item) => (
                 <div key={item.id} className="p-4 flex items-start justify-between gap-3">
                   <div className="flex items-start gap-3 min-w-0">

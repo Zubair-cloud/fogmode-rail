@@ -28,18 +28,24 @@ import type {
   DirectTrainOption,
   PaceMinutes,
   SimulatorState,
+  ThemeId,
   TrackedConnection,
   TrainPair,
 } from './types/rail';
 
 const STORAGE_KEY = 'fogmode_rail_state_v1';
 const THEME_STORAGE_KEY = 'fogmode_rail_theme';
+const VALID_THEMES: ThemeId[] = ['light', 'dark', 'neo-soft', 'neo-dark'];
 
-function readInitialDark(): boolean {
+function readInitialTheme(): ThemeId {
   try {
-    return window.localStorage.getItem(THEME_STORAGE_KEY) === 'dark';
+    const raw = window.localStorage.getItem(THEME_STORAGE_KEY);
+    if (raw && (VALID_THEMES as string[]).includes(raw)) {
+      return raw as ThemeId;
+    }
+    return 'light';
   } catch {
-    return false;
+    return 'light';
   }
 }
 
@@ -120,7 +126,7 @@ function loadPersistedState(): PersistedState {
 export default function App() {
   const [route, setRoute] = useState<AppRoute>(readInitialRoute);
   const [state, setState] = useState<PersistedState>(loadPersistedState);
-  const [isDark, setIsDark] = useState<boolean>(readInitialDark);
+  const [theme, setTheme] = useState<ThemeId>(readInitialTheme);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [livePairs, setLivePairs] = useState<TrainPair[]>(INITIAL_TRAIN_PAIRS);
   const [liveAlternatives, setLiveAlternatives] = useState<AlternativePair[]>(ALTERNATIVE_PAIRS);
@@ -137,13 +143,14 @@ export default function App() {
   const requestSeqRef = useRef(0);
 
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', isDark);
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.classList.toggle('dark', theme === 'dark' || theme === 'neo-dark');
     try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, isDark ? 'dark' : 'light');
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
     } catch {
       // Ignore storage errors
     }
-  }, [isDark]);
+  }, [theme]);
 
   useEffect(() => {
     try {
@@ -515,8 +522,8 @@ export default function App() {
       corridorLabel={corridorLabel}
       patchyData={state.simulator.patchyData}
       alertCount={state.alertHistory.length}
-      isDark={isDark}
-      onToggleTheme={() => setIsDark((prev) => !prev)}
+      theme={theme}
+      onChangeTheme={setTheme}
     >
       {route === 'home' && (
         <HomeView

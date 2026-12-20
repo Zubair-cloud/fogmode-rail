@@ -1,6 +1,7 @@
-import { ArrowsSplit, BellRinging, House, Moon, SlidersHorizontal, Sun, Train } from '@phosphor-icons/react';
+import { ArrowsSplit, BellRinging, House, SlidersHorizontal, Train } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
-import type { AppRoute } from '../types/rail';
+import type { AppRoute, ThemeId } from '../types/rail';
+import { ThemePicker } from './ThemePicker';
 
 interface AppShellProps {
   activeRoute: AppRoute;
@@ -8,8 +9,8 @@ interface AppShellProps {
   corridorLabel: string;
   patchyData: boolean;
   alertCount: number;
-  isDark: boolean;
-  onToggleTheme: () => void;
+  theme: ThemeId;
+  onChangeTheme: (theme: ThemeId) => void;
   children: ReactNode;
 }
 
@@ -34,27 +35,27 @@ export function AppShell({
   corridorLabel,
   patchyData,
   alertCount,
-  isDark,
-  onToggleTheme,
+  theme,
+  onChangeTheme,
   children,
 }: AppShellProps) {
   const telemetryBadgeClass = patchyData
-    ? 'bg-caution/10 border-caution/25 text-caution'
-    : 'bg-safe/10 border-safe/25 text-safe';
+    ? 'nb-badge nb-badge-caution bg-caution/10 border-caution/25 text-caution'
+    : 'nb-badge nb-badge-safe bg-safe/10 border-safe/25 text-safe';
   const telemetryDotClass = patchyData ? 'bg-caution' : 'bg-safe';
   const telemetryLabel = patchyData ? 'PATCHY DATA' : 'LIVE';
 
   return (
-    <div className="min-h-screen bg-surface text-on-surface flex flex-col">
+    <div className="nb-shell min-h-screen bg-surface text-on-surface flex flex-col">
       {/* DESKTOP STICKY HEADER */}
-      <header className="hidden md:block bg-surface-container border-b border-outline sticky top-0 z-40">
+      <header className="nb-header hidden md:block bg-surface-container border-b border-outline sticky top-0 z-40">
         <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-6">
           <button
             type="button"
             onClick={() => onNavigate('home')}
             className="flex items-center gap-3 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 rounded-lg"
           >
-            <div className="w-9 h-9 rounded-DEFAULT bg-primary dark:bg-blue-600 text-on-primary dark:text-white flex items-center justify-center shrink-0">
+            <div className="nb-brand-tile w-9 h-9 rounded-DEFAULT bg-primary dark:bg-blue-600 text-on-primary dark:text-white flex items-center justify-center shrink-0">
               <Train weight="bold" className="w-[18px] h-[18px]" aria-hidden="true" />
             </div>
             <div className="flex items-baseline gap-3 min-w-0">
@@ -76,9 +77,9 @@ export function AppShell({
                   type="button"
                   onClick={() => onNavigate(item.id)}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-DEFAULT text-sm font-semibold leading-[18px] tracking-[0.01em] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-DEFAULT text-sm font-semibold leading-[18px] tracking-[0.01em] transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 ${
                     isActive
-                      ? 'bg-primary/10 text-primary'
+                      ? 'nb-nav-active bg-primary/10 text-primary'
                       : 'text-on-surface-muted hover:text-on-surface hover:bg-surface-container-low'
                   }`}
                 >
@@ -95,24 +96,11 @@ export function AppShell({
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={onToggleTheme}
-              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-              aria-pressed={isDark}
-              title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-              className="w-9 h-9 inline-flex items-center justify-center rounded-DEFAULT bg-surface-container-low border border-outline text-on-surface-muted hover:text-on-surface hover:border-outline-bright transition-colors duration-150 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
-            >
-              {isDark ? (
-                <Sun weight="bold" className="w-4 h-4" aria-hidden="true" />
-              ) : (
-                <Moon weight="bold" className="w-4 h-4" aria-hidden="true" />
-              )}
-            </button>
+            <ThemePicker theme={theme} onChangeTheme={onChangeTheme} />
 
             <span
               role="status"
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-semibold leading-none tracking-[0.05em] whitespace-nowrap shrink-0 ${telemetryBadgeClass}`}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold leading-none tracking-[0.05em] whitespace-nowrap shrink-0 ${telemetryBadgeClass}`}
             >
               <span className={`w-2 h-2 rounded-full ${telemetryDotClass}`} aria-hidden="true" />
               <span>{telemetryLabel}</span>
@@ -122,13 +110,13 @@ export function AppShell({
       </header>
 
       {/* MOBILE TOP HEADER */}
-      <header className="md:hidden px-5 pt-5 pb-2 flex items-center justify-between gap-3">
+      <header className="nb-mobile-header md:hidden px-5 pt-4 pb-3 flex items-center justify-between gap-3 sticky top-0 z-40 bg-surface-container/85 supports-[backdrop-filter]:bg-surface-container/75 backdrop-blur-md border-b border-outline shadow-xs">
         <button
           type="button"
           onClick={() => onNavigate('home')}
           className="flex items-center gap-3 text-left min-w-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 rounded-lg"
         >
-          <div className="w-10 h-10 rounded-DEFAULT bg-primary dark:bg-blue-600 text-on-primary dark:text-white flex items-center justify-center shrink-0">
+          <div className="nb-brand-tile w-10 h-10 rounded-DEFAULT bg-primary dark:bg-blue-600 text-on-primary dark:text-white flex items-center justify-center shrink-0">
             <Train weight="bold" className="w-5 h-5" aria-hidden="true" />
           </div>
           <div className="min-w-0">
@@ -140,23 +128,11 @@ export function AppShell({
         </button>
 
         <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={onToggleTheme}
-            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-            aria-pressed={isDark}
-            className="w-9 h-9 inline-flex items-center justify-center rounded-DEFAULT bg-surface-container border border-outline text-on-surface-muted hover:text-on-surface transition-colors duration-150 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
-          >
-            {isDark ? (
-              <Sun weight="bold" className="w-4 h-4" aria-hidden="true" />
-            ) : (
-              <Moon weight="bold" className="w-4 h-4" aria-hidden="true" />
-            )}
-          </button>
+          <ThemePicker theme={theme} onChangeTheme={onChangeTheme} compact />
 
           <span
             role="status"
-            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-semibold leading-none tracking-[0.05em] whitespace-nowrap shrink-0 ${telemetryBadgeClass}`}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold leading-none tracking-[0.05em] whitespace-nowrap shrink-0 ${telemetryBadgeClass}`}
           >
             <span className={`w-2 h-2 rounded-full ${telemetryDotClass}`} aria-hidden="true" />
             <span>{telemetryLabel}</span>
@@ -172,7 +148,7 @@ export function AppShell({
       {/* MOBILE BOTTOM NAVIGATION */}
       <nav
         aria-label="Primary Navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 h-16 bg-surface-container border-t border-outline flex items-center justify-around px-3 z-50"
+        className="nb-mobile-nav md:hidden fixed bottom-0 left-0 right-0 h-16 bg-surface-container border-t border-outline flex items-center justify-around px-3 z-50"
       >
         {NAV_ITEMS.map((item) => {
           const isActive = activeRoute === item.id;
@@ -183,7 +159,7 @@ export function AppShell({
               onClick={() => onNavigate(item.id)}
               aria-current={isActive ? 'page' : undefined}
               className={`relative flex flex-col items-center justify-center gap-1 min-w-[64px] h-full transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/50 ${
-                isActive ? 'text-primary' : 'text-on-surface-muted hover:text-on-surface'
+                isActive ? 'text-primary font-bold' : 'text-on-surface-muted hover:text-on-surface'
               }`}
             >
               <NavIcon id={item.id} active={isActive} sizeClass="w-5 h-5" />
